@@ -13,12 +13,13 @@
 
 ## 구조
 
-- `public/` 화면 (HTML, CSS, JS). `assets/tripmap.js`가 지도 그리기를 맡고 홈과 관리자가 같이 써요.
+- `public/` 화면 (HTML, CSS, JS). Cloudflare가 정적 파일로 바로 내보내요. `assets/tripmap.js`가 지도 그리기를 맡고 홈과 관리자가 같이 써요.
 - `public/assets/basemaps/` 손그림 지도. 지금은 마쓰야마 하나예요.
-- `functions/` 서버 API (Cloudflare Pages Functions)
+- `src/index.js` 서버 (Cloudflare Workers). `/api/*`와 `/media/*`만 처리해요.
   - `/api/trips`, `/api/trips/:slug` 공개 읽기 (촬영 계획은 빠짐)
   - `/api/admin/*` 관리자 전용. Cloudflare Access 로그인을 검증해요
   - `/media/*` R2에 올린 사진·영상 (공개한 여행 것만)
+- `src/lib/` DB 읽기·쓰기, 로그인 확인
 - `schema.sql` DB 구조: 사용자 → 여행 → 날짜 → 장소 → 촬영 계획·사진
 
 ## 내 컴퓨터에서 실행
@@ -32,20 +33,19 @@ npm run dev
 
 http://localhost:8788/admin/ 에서 "마쓰야마 샘플로 시작하기"를 누르면 샘플 동선이 들어가요. localhost에서는 로그인 없이 관리자로 들어가요.
 
-## 인터넷에 올리기 (Cloudflare)
+## 배포
 
-1. `npx wrangler login`
-2. DB 만들기: `npx wrangler d1 create travel-log` → 나온 `database_id`를 `wrangler.toml`에 넣기
-3. 표 만들기: `npm run db:remote`
-4. 사진 저장소 만들기: `npx wrangler r2 bucket create travel-log-media`
-5. 올리기: `npm run deploy` (처음이면 프로젝트 이름을 물어봐요. `travel-log`)
-6. 관리자 잠그기 (Cloudflare 대시보드 → Zero Trust → Access → Applications → Add → Self-hosted)
-   - 도메인: `travel-log.pages.dev`, 경로 `admin` 과 `api/admin` 두 개
-   - 정책: Allow, Emails = 내 이메일
-   - 만든 앱의 **Application Audience (AUD) Tag**를 복사
-7. Pages 프로젝트 → Settings → Variables에 넣고 다시 `npm run deploy`
+GitHub `main`에 올리면 Cloudflare Workers Builds가 `npx wrangler deploy`로 자동 배포해요.
+DB(`travel-log`)와 사진 저장소(`travel-log-media`)는 Osh@303factory.com 계정에 만들어져 있어요. DB 구조를 바꿀 때는 `npm run db:remote`.
+
+### 관리자 잠그기 (한 번만)
+
+1. Cloudflare 대시보드 → Workers & Pages → travel-log → Settings → Domains & Routes에서 workers.dev 주소의 **Cloudflare Access**를 켜기 (또는 Zero Trust → Access → Applications에서 Self-hosted 앱으로 `/admin`, `/api/admin` 경로 추가)
+2. 정책: Allow, Emails = 내 이메일
+3. 앱의 **Application Audience (AUD) Tag**를 복사
+4. travel-log → Settings → Variables and Secrets에 추가
    - `ACCESS_TEAM_DOMAIN` = `<팀이름>.cloudflareaccess.com`
-   - `ACCESS_AUD` = 6번에서 복사한 값
+   - `ACCESS_AUD` = 3번 값
    - `ADMIN_EMAILS` = 내 이메일 (쉼표로 여러 명)
 
 이 값이 없으면 운영 주소에서는 관리자 API가 전부 막혀요.

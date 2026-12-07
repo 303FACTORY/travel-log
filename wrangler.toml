@@ -1,7 +1,17 @@
-# Cloudflare Pages 설정. 배포 방법은 README.md 참고
+# Cloudflare Workers 설정. 화면(public/)은 정적 자산, /api 와 /media 는 src/index.js 가 처리
 name = "travel-log"
+main = "src/index.js"
 compatibility_date = "2025-12-01"
-pages_build_output_dir = "public"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+html_handling = "auto-trailing-slash"
+not_found_handling = "none"
+run_worker_first = ["/api/*", "/media/*"]
+
+[observability]
+enabled = true
 
 [[d1_databases]]
 binding = "DB"
