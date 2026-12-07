@@ -6,7 +6,7 @@ pages_build_output_dir = "public"
 [[d1_databases]]
 binding = "DB"
 database_name = "travel-log"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "69291979-9c04-4edc-aac3-573b59631c23"
 
 [[r2_buckets]]
 binding = "MEDIA"
