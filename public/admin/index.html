@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>관리자 · Travel Log</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="/assets/admin.css">
+</head>
+<body class="admin">
+<header class="abar">
+  <strong class="hand">Travel Log 관리자</strong>
+  <span class="who" id="who"></span>
+  <a href="/" class="lnk">홈페이지 보기 ↗</a>
+</header>
+<main class="awrap">
+  <div class="ahead"><h1 class="hand">내 여행</h1><button class="btn pri" id="new">＋ 새 여행</button></div>
+  <form class="card newform" id="newform" hidden autocomplete="off">
+    <label>여행 이름<input name="title" required placeholder="마쓰야마 3일" maxlength="120"></label>
+    <label>주소 <small>홈페이지 주소에 쓰여요. 영어 소문자·숫자·하이픈</small><input name="slug" required pattern="[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?" placeholder="matsuyama-2026" maxlength="60"></label>
+    <label>한 줄 소개<input name="subtitle" placeholder="2026.12.27 – 12.29 · 에히메현" maxlength="200"></label>
+    <label>며칠 여행인가요?<input name="days" type="number" min="1" max="30" value="3"></label>
+    <p class="err" id="newerr"></p>
+    <div class="row"><button class="btn pri" type="submit">만들기</button><button class="btn" type="button" id="cancel">취소</button></div>
+  </form>
+  <div id="list" aria-live="polite"><p class="muted">불러오는 중…</p></div>
+</main>
+<div class="toast" id="toast"></div>
+<script type="module">
+import {esc} from '/assets/tripmap.js';
+import {api,toast} from '/assets/admin.js';
+const $=id=>document.getElementById(id);
+const me=await api('/api/admin/me').catch(e=>{$('list').innerHTML=`<p class="err">${esc(e.message)}</p>`;throw e});
+$('who').textContent=me.user.email;
+async function load(){const {trips}=await api('/api/admin/trips');
+ $('list').innerHTML=trips.length?`<ul class="tlist">${trips.map(t=>`<li class="card"><div><a class="tname" href="/admin/trip?id=${t.id}">${esc(t.title)}</a><p class="muted">${esc(t.subtitle)}</p><p class="meta"><span class="badge2 ${t.published?'on':''}">${t.published?'공개 중':'비공개'}</span> ${t.day_count}일 · 장소 ${t.stop_count}곳 · 사진·영상 ${t.media_count} · /trip?t=${esc(t.slug)}</p></div><div class="acts"><a class="btn pri" href="/admin/trip?id=${t.id}">편집</a>${t.published?`<a class="btn" href="/trip?t=${encodeURIComponent(t.slug)}" target="_blank">보기 ↗</a>`:''}<button class="btn danger" data-del="${t.id}">삭제</button></div></li>`).join('')}</ul>`
+ :`<div class="card emptycard"><p>아직 여행이 없어요.</p><p class="muted">새 여행을 만들거나, 프로토타입의 마쓰야마 샘플 동선으로 시작해 보세요.</p><button class="btn pri" id="sample">마쓰야마 샘플로 시작하기</button></div>`;
+ $('sample')?.addEventListener('click',async()=>{const {trip}=await api('/api/admin/trips',{method:'POST',body:{sample:true}});location.href='/admin/trip?id='+trip.id})}
+$('list').addEventListener('click',async e=>{const b=e.target.closest('[data-del]');if(!b)return;
+ if(!b.classList.contains('arm')){b.classList.add('arm');b.textContent='사진까지 다 지워져요. 한 번 더';setTimeout(()=>{b.classList.remove('arm');b.textContent='삭제'},3500);return}
+ await api('/api/admin/trips/'+b.dataset.del,{method:'DELETE'});toast('여행을 지웠어요');load()});
+$('new').addEventListener('click',()=>{$('newform').hidden=false;$('newform').title.focus()});
+$('cancel').addEventListener('click',()=>{$('newform').hidden=true});
+$('newform').title.addEventListener('input',e=>{const f=$('newform');if(!f.slug.dataset.touched){f.slug.value=e.target.value.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,60)}});
+$('newform').slug.addEventListener('input',e=>e.target.dataset.touched=1);
+$('newform').addEventListener('submit',async e=>{e.preventDefault();const f=e.target;$('newerr').textContent='';
+ try{const {trip}=await api('/api/admin/trips',{method:'POST',body:{title:f.title.value,slug:f.slug.value,subtitle:f.subtitle.value,days:f.days.value}});location.href='/admin/trip?id='+trip.id}catch(err){$('newerr').textContent=err.message}});
+load();
+</script>
+</body>
+</html>

@@ -1,0 +1,37 @@
+/* 관리자 화면 */
+body.admin{background:light-dark(#eef3f2,#151a1d)}
+.abar{display:flex;align-items:center;gap:12px 16px;flex-wrap:wrap;padding:12px max(3vw,14px);background:var(--paper);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.abar strong{font-size:22px}
+.abar .who{color:var(--mute);font-size:13px;margin-inline-start:auto}
+.abar .lnk,.abar a{color:var(--ink);font-size:14px}
+.awrap{max-width:960px;margin:0 auto;padding:24px max(3vw,14px) 64px}
+.ahead{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}
+.ahead h1{margin:0;font-size:38px}
+.card{background:var(--paper);border-radius:16px;padding:18px;box-shadow:0 1px 6px rgba(0,0,0,.06)}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font-size:14px;text-decoration:none;white-space:nowrap;cursor:pointer}
+.btn.pri{background:var(--mikan);border-color:var(--mikan);color:#2a1600;font-weight:700}
+.btn.danger{border-color:#d9480f;color:#d9480f}.btn.danger.arm{background:#d9480f;color:#fff}
+.muted{color:var(--mute);font-size:14px;margin:4px 0}
+.err{color:#d9480f;font-size:14px;min-height:1em;margin:0}
+.newform{display:grid;gap:12px;margin-bottom:18px}
+.newform label,.tset label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+.newform input,.tset input,.tset select{border:1px solid var(--line);border-radius:10px;padding:9px 10px;font:16px "Gowun Dodum",sans-serif;color:var(--ink);background:var(--paper)}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.tlist{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.tlist li{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:center}
+.tname{font:700 26px/1.1 Gaegu,cursive;color:var(--ink);text-decoration:none}.tname:hover{text-decoration:underline}
+.meta{font-size:13px;color:var(--mute);margin:6px 0 0}
+.badge2{display:inline-block;padding:2px 9px;border-radius:99px;background:var(--line);color:var(--ink);font-size:12px}.badge2.on{background:#2b8a3e;color:#fff}
+.acts{display:flex;gap:6px;flex-wrap:wrap}
+.emptycard{text-align:center;padding:40px 18px}
+/* 여행 편집 화면 */
+.ebar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px max(2vw,8px)}
+.ebar .ttl{flex:1 1 260px;font:700 28px/1.1 Gaegu,cursive;border:1px dashed transparent;border-radius:8px;padding:2px 6px;background:none;color:var(--ink);min-width:0}
+.ebar .ttl:hover,.ebar .ttl:focus{border-color:var(--line);background:var(--paper);outline:none}
+.save{font-size:13px;color:var(--mute);white-space:nowrap}
+.save.bad{color:#d9480f}
+.pubtog{display:inline-flex;align-items:center;gap:8px;font-size:14px;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:0 12px;min-height:42px;cursor:pointer}
+.pubtog input{width:18px;height:18px;accent-color:#2b8a3e}
+.tset{display:none;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:0 max(2vw,8px) 10px;padding:14px}
+.tset.open{display:grid}
+.admin .stage .etools{display:flex}

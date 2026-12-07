@@ -1,0 +1,15 @@
+{
+  "name": "travel-log",
+  "description": "손그림 지도 여행 기록 (홈페이지 + 관리자)",
+  "scripts": {
+    "dev": "wrangler pages dev --port 8788",
+    "db:local": "wrangler d1 execute travel-log --local --file=schema.sql",
+    "db:remote": "wrangler d1 execute travel-log --remote --file=schema.sql",
+    "deploy": "wrangler pages deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.171.1"
+  },
+  "private": true,
+  "type": "module"
+}

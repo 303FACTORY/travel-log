@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>여행 지도</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+<header class="top">
+  <div>
+    <a class="back" href="/">← Travel Log</a>
+    <h1 class="hand" id="title">불러오는 중…</h1>
+    <p id="subtitle"></p>
+  </div>
+</header>
+<section class="stage" id="stage" aria-label="여행 지도">
+  <aside class="panel" id="panel" aria-live="polite">
+    <div class="ph"><span class="chip" id="pchip"></span><button class="x" id="pclose" aria-label="닫기">×</button></div>
+    <h2 id="pt"></h2>
+    <p class="jp" id="pjp"></p>
+    <p class="note" id="pnote"></p>
+    <div class="media" id="media" tabindex="0" aria-label="사진과 영상"></div>
+    <div class="mnav"><button id="mprev" aria-label="이전 사진">‹</button><span id="mcount"></span><button id="mnext" aria-label="다음 사진">›</button></div>
+    <div class="pnav"><button id="sprev">← 이전 장소</button><button id="snext">다음 장소 →</button></div>
+  </aside>
+</section>
+<section class="band">
+  <h2 class="secttl">날짜별 동선</h2>
+  <div class="tl" id="tl"></div>
+</section>
+<div class="toast" id="toast"></div>
+<script type="module">
+import {createTripMap,esc} from '/assets/tripmap.js';
+import {mediaHTML} from '/assets/media.js';
+const $=id=>document.getElementById(id);
+const slug=new URLSearchParams(location.search).get('t');
+let trip;
+try{const r=await fetch('/api/trips/'+encodeURIComponent(slug||''));if(!r.ok)throw 0;trip=(await r.json()).trip}
+catch{document.querySelector('.stage').outerHTML='<p class="state">이 여행을 찾을 수 없어요. 아직 공개 전이거나 주소가 바뀌었을 수 있어요.</p>';$('title').textContent='여행을 찾을 수 없어요';throw 0}
+document.title=trip.title;$('title').textContent=trip.title;$('subtitle').textContent=trip.subtitle;
+const panel=$('panel'),media=$('media');let cur=null,FLAT=[];
+const map=createTripMap($('stage'),{mapKey:trip.map_key,panelOpen:()=>panel.classList.contains('open'),onSelect:openStop,onBackground:()=>{if(cur){closePanel();map.refit()}},onPlay:closePanel});
+map.hint.textContent='핀을 누르면 그 장소의 사진과 영상이 열려요';
+const days=trip.days;days.forEach((d,di)=>d.stops.forEach((s,si)=>FLAT.push([di,si])));
+map.setDays(days);
+function openStop(di,si){if(map.playing())map.stopPlay();const d=days[di],s=d.stops[si];cur=[di,si];map.hint.style.opacity=0;
+ const chip=$('pchip');chip.textContent=[`Day ${di+1}`,d.date,s.time].filter(Boolean).join(' · ');chip.style.background=d.color;
+ $('pt').textContent=s.name;$('pjp').textContent=s.name_local;$('pnote').textContent=s.note;
+ panel.classList.toggle('nomedia',!s.media.length);media.innerHTML=s.media.map(mediaHTML).join('');media.scrollLeft=0;updCount();
+ map.select(di,si);
+ const idx=FLAT.findIndex(f=>f[0]===di&&f[1]===si);$('sprev').disabled=idx===0;$('snext').disabled=idx===FLAT.length-1;
+ const was=panel.classList.contains('open');panel.classList.add('open');if(map.view!==di+1||!was)map.setView(di+1);
+ if(innerWidth<900)panel.scrollIntoView({behavior:'smooth',block:'nearest'})}
+function closePanel(){panel.classList.remove('open');map.select(null);cur=null}
+$('pclose').addEventListener('click',()=>{closePanel();map.refit()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&cur){closePanel();map.refit()}});
+const updCount=()=>{const n=media.children.length,i=Math.round(media.scrollLeft/Math.max(1,media.clientWidth));$('mcount').textContent=`${i+1} / ${n}`};
+media.addEventListener('scroll',()=>requestAnimationFrame(updCount));
+const go=dir=>{const i=Math.round(media.scrollLeft/media.clientWidth)+dir,c=media.children[Math.max(0,Math.min(media.children.length-1,i))];c&&media.scrollTo({left:c.offsetLeft-media.offsetLeft,behavior:'smooth'})};
+$('mprev').addEventListener('click',()=>go(-1));$('mnext').addEventListener('click',()=>go(1));
+media.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'){e.preventDefault();go(-1)}if(e.key==='ArrowRight'){e.preventDefault();go(1)}});
+const step=dir=>{if(!cur)return;const idx=FLAT.findIndex(f=>f[0]===cur[0]&&f[1]===cur[1])+dir;if(FLAT[idx])openStop(...FLAT[idx])};
+$('sprev').addEventListener('click',()=>step(-1));$('snext').addEventListener('click',()=>step(1));
+let tt;media.addEventListener('click',e=>{const b=e.target.closest('button[data-sample]');if(!b)return;const t=$('toast');t.textContent='아직 샘플 그림이에요. 실제 사진을 올리면 여기서 크게 열려요';t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),1800)});
+$('tl').innerHTML=days.map((d,di)=>`<div><h3><i style="background:${esc(d.color)}"></i>Day ${di+1} <small>${esc(d.date)}</small></h3><ol>${d.stops.map((s,si)=>{const p=s.media.filter(m=>m.kind==='photo').length,v=s.media.filter(m=>m.kind==='video').length;return`<li><button data-d="${di}" data-s="${si}"><time>${esc(s.time||'')}</time><div><b>${esc(s.name)}</b><span>${p||v?`사진 ${p} · 영상 ${v}`:esc(s.note.slice(0,30))}</span></div></button></li>`}).join('')}</ol></div>`).join('');
+$('tl').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;$('stage').scrollIntoView({behavior:'smooth'});openStop(+b.dataset.d,+b.dataset.s)});
+map.setView(0,1);
+setTimeout(()=>{if(!matchMedia('(prefers-reduced-motion:reduce)').matches&&FLAT.length)map.play()},700);
+</script>
+</body>
+</html>

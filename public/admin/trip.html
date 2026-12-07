@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>여행 편집 · 관리자</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="/assets/admin.css">
+</head>
+<body class="admin editing">
+<header class="abar">
+  <a href="/admin/">← 내 여행</a>
+  <span class="who" id="who"></span>
+</header>
+<div class="ebar">
+  <input class="ttl" id="t-title" aria-label="여행 이름" maxlength="120">
+  <span class="save" id="save" aria-live="polite"></span>
+  <label class="pubtog"><input type="checkbox" id="t-pub"> 홈페이지에 공개</label>
+  <a class="btn" id="t-view" target="_blank" hidden>홈페이지에서 보기 ↗</a>
+  <button class="btn" id="t-setbtn" aria-expanded="false">여행 설정</button>
+</div>
+<div class="card tset" id="tset">
+  <label>한 줄 소개<input id="t-sub" maxlength="200"></label>
+  <label>주소 (slug)<input id="t-slug" maxlength="60"></label>
+  <label>지도<select id="t-map"></select></label>
+  <div class="row" style="align-items:end"><button class="btn" id="e-export" type="button">JSON 내보내기</button><label class="btn" for="e-file">JSON 불러오기</label><input type="file" id="e-file" accept="application/json,.json" hidden></div>
+</div>
+<section class="stage" id="stage" aria-label="여행 지도 편집">
+  <div class="etools" id="etools" aria-label="편집 도구">
+    <button class="pri" id="e-place" aria-pressed="false">＋ 장소 찍기</button>
+    <span class="dayset"><span id="e-daylbl">Day 1 날짜</span><input id="e-date" aria-label="이 날의 날짜" placeholder="12.27 일"></span>
+    <button id="e-addday">＋ Day</button>
+    <button id="e-delday">이 Day 삭제</button>
+  </div>
+  <aside class="panel editing" id="panel" aria-live="polite">
+    <div class="ph"><span class="chip" id="pchip"></span><button class="x" id="pclose" aria-label="닫기">×</button></div>
+    <div class="shots" id="pshots" hidden></div>
+    <form class="pedit" id="pedit" autocomplete="off" onsubmit="return false">
+      <label>장소 이름<input id="f-name" maxlength="120"></label>
+      <label>현지어 이름 <small>현지에서 길 물을 때 보여주기 좋아요</small><input id="f-jp" maxlength="120"></label>
+      <div class="row2"><label>날짜<select id="f-day"></select></label><label>시간<input id="f-t" type="time"></label></div>
+      <label>좌표 <small>구글맵에서 장소를 오른쪽 클릭해 복사한 "위도, 경도"를 붙여넣으세요</small><input id="f-ll" inputmode="decimal"><span class="ll-msg" id="f-llmsg"></span></label>
+      <label>메모 <small>홈페이지에 보여요</small><textarea id="f-note" rows="3" maxlength="4000"></textarea></label>
+      <label>촬영 계획 <small>한 줄에 한 컷. 나만 보여요</small><textarea id="f-shots" rows="4" placeholder="예) 로프웨이 탑승 POV&#10;천수각에서 시내 파노라마"></textarea></label>
+      <label class="chk"><input type="checkbox" id="f-side"> 이름표를 핀 왼쪽에 두기</label>
+      <div class="acts"><button type="button" id="f-done">다 고쳤어요</button><button type="button" id="f-del" class="danger">이 장소 삭제</button></div>
+    </form>
+    <div class="pnav"><button id="sprev">← 이전 장소</button><button id="snext">다음 장소 →</button></div>
+  </aside>
+</section>
+<section class="band">
+  <h2 class="secttl">날짜별 동선</h2>
+  <div class="tl" id="tl"></div>
+</section>
+<div class="toast" id="toast"></div>
+<style>.pedit .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}</style>
+<script type="module">
+import {createTripMap,basemapList,COLORS,esc,tmin,sortDay} from '/assets/tripmap.js';
+import {api,toast} from '/assets/admin.js';
+const $=id=>document.getElementById(id);
+const id=new URLSearchParams(location.search).get('id');
+let trip;
+try{const [me,r]=await Promise.all([api('/api/admin/me'),api('/api/admin/trips/'+encodeURIComponent(id||''))]);$('who').textContent=me.user.email;trip=r.trip}
+catch(e){document.body.insertAdjacentHTML('beforeend',`<p class="state">${esc(e.message)}</p>`);$('stage').remove();throw e}
+document.title=trip.title+' · 편집';
+const days=trip.days;
+const panel=$('panel');let cur=null;
+const stopAt=c=>c&&days[c[0]]&&days[c[0]].stops[c[1]];
+const newId=()=>crypto.randomUUID();
+
+// ---- 저장 (고칠 때마다 잠시 뒤 자동 저장)
+let saveT=null,saving=false,again=false;
+const saveEl=$('save');
+function setSave(t,bad){saveEl.textContent=t;saveEl.classList.toggle('bad',!!bad)}
+function dirty(){setSave('저장 대기…');clearTimeout(saveT);saveT=setTimeout(doSave,700)}
+async function doSave(){if(saving){again=true;return}saving=true;setSave('저장 중…');
+ const body={updated_at:trip.updated_at,title:trip.title,subtitle:trip.subtitle,slug:trip.slug,map_key:trip.map_key,published:trip.published,
+  days:days.map(d=>({id:d.id,date:d.date,color:d.color,stops:d.stops.map(s=>({id:s.id,time:s.time,name:s.name,name_local:s.name_local,lat:s.lat,lng:s.lng,label_side:s.label_side,note:s.note,shots:s.shots}))}))};
+ try{const r=await api('/api/admin/trips/'+trip.id,{method:'PUT',body});trip.updated_at=r.trip.updated_at;trip.slug=r.trip.slug;syncTop();setSave('저장됨 ✓')}
+ catch(e){setSave(e.message,true);if(e.status===400){$('t-slug').value=trip.slug}}
+ saving=false;if(again){again=false;doSave()}}
+addEventListener('beforeunload',e=>{if(saveT&&saveEl.textContent==='저장 대기…'){e.preventDefault()}});
+
+// ---- 위쪽: 이름, 공개, 설정
+$('t-map').innerHTML=basemapList.map(b=>`<option value="${b.key}">${esc(b.label)}</option>`).join('');
+function syncTop(){$('t-title').value=trip.title;$('t-sub').value=trip.subtitle;if(document.activeElement!==$('t-slug'))$('t-slug').value=trip.slug;$('t-map').value=trip.map_key;$('t-pub').checked=trip.published;const v=$('t-view');v.hidden=!trip.published;v.href='/trip?t='+encodeURIComponent(trip.slug)}
+syncTop();
+$('t-title').addEventListener('input',e=>{trip.title=e.target.value.trim()||'새 여행';dirty()});
+$('t-sub').addEventListener('input',e=>{trip.subtitle=e.target.value;dirty()});
+$('t-slug').addEventListener('change',e=>{trip.slug=e.target.value.trim();dirty()});
+$('t-map').addEventListener('change',e=>{trip.map_key=e.target.value;dirty();toast('지도를 바꿨어요. 새로고침하면 반영돼요')});
+$('t-pub').addEventListener('change',e=>{trip.published=e.target.checked;syncTop();dirty();toast(trip.published?'홈페이지에 공개했어요':'비공개로 바꿨어요')});
+$('t-setbtn').addEventListener('click',e=>{const o=$('tset').classList.toggle('open');e.currentTarget.setAttribute('aria-expanded',o)});
+
+// ---- 지도
+const map=createTripMap($('stage'),{mapKey:trip.map_key,editable:true,panelOpen:()=>panel.classList.contains('open'),
+ onSelect:openStop,onBackground:()=>{if(cur){closePanel();map.refit()}},onPlay:closePanel,onView:()=>syncTools(),
+ onMoved:s=>{dirty();renderTL();if(stopAt(cur)===s)fillEditor();toast('위치를 옮겼어요')}});
+const placeBtn=$('e-place');
+const activeDay=()=>map.view?map.view-1:(cur?cur[0]:0);
+function setHint(placing){map.hint.textContent=placing?`지도에서 Day ${activeDay()+1}에 넣을 위치를 누르세요 (Esc 취소)`:'핀을 끌어 옮기고, 눌러서 내용을 고쳐요';map.hint.style.opacity=1}
+function rerender(){map.render();renderTL();syncTools();if(cur&&stopAt(cur))map.select(...cur)}
+map.setDays(days);
+
+// ---- 장소 찍기
+function stopPlacing(){map.cancelPlace();placeBtn.setAttribute('aria-pressed','false');placeBtn.textContent='＋ 장소 찍기';setHint(false)}
+placeBtn.addEventListener('click',e=>{e.stopPropagation();if(placeBtn.getAttribute('aria-pressed')==='true'){stopPlacing();return}
+ if(!days.length)addDay();placeBtn.setAttribute('aria-pressed','true');placeBtn.textContent='위치를 누르세요…';setHint(true);
+ map.placeOnce(([lat,lng])=>{stopPlacing();const di=activeDay(),d=days[di];const last=d.stops[d.stops.length-1];const lt=last?tmin(last.time):1e9;
+  const time=lt<1e9?`${String(Math.min(23,Math.floor(lt/60)+1)).padStart(2,'0')}:${String(lt%60).padStart(2,'0')}`:'';
+  d.stops.push({id:newId(),time,name:'새 장소',name_local:'',lat,lng,label_side:'',note:'',shots:[],media:[]});dirty();rerender();openStop(di,d.stops.length-1);
+  setTimeout(()=>{const f=$('f-name');f.focus();f.select()},innerWidth<900?400:50)})});
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(placeBtn.getAttribute('aria-pressed')==='true'){stopPlacing();return}if(cur){closePanel();map.refit()}});
+
+// ---- 날짜 도구
+const dateIn=$('e-date'),delDayBtn=$('e-delday');
+function syncTools(){if(!days.length){$('e-daylbl').textContent='날짜 없음';return}const di=Math.min(activeDay(),days.length-1);$('e-daylbl').textContent=`Day ${di+1} 날짜`;if(document.activeElement!==dateIn)dateIn.value=days[di].date;delDayBtn.disabled=days.length<=1}
+dateIn.addEventListener('input',()=>{days[activeDay()].date=dateIn.value.trim();dirty();renderTL()});
+function addDay(){days.push({id:newId(),date:'',color:COLORS[days.length%COLORS.length],stops:[]});dirty();rerender();map.setView(days.length);setTimeout(()=>dateIn.focus(),50)}
+$('e-addday').addEventListener('click',addDay);
+const twoTap=(btn,label,armLabel,fn)=>{let armed=false,t;btn.addEventListener('click',()=>{if(!armed){armed=true;btn.textContent=armLabel;btn.classList.add('warn');clearTimeout(t);t=setTimeout(()=>{armed=false;btn.textContent=label;btn.classList.remove('warn')},3000);return}armed=false;clearTimeout(t);btn.textContent=label;btn.classList.remove('warn');fn()})};
+twoTap(delDayBtn,'이 Day 삭제','한 번 더 누르면 삭제',()=>{if(days.length<=1)return;const di=activeDay();days.splice(di,1);closePanel();dirty();rerender();map.setView(0);toast(`Day ${di+1}을 지웠어요`)});
+
+// ---- 장소 패널
+const F=k=>$('f-'+k);
+const fmtLL=s=>`${(+s.lat).toFixed(5)}, ${(+s.lng).toFixed(5)}`;
+function llMsg(s){const m=F('llmsg');if(!map.inMap(s.lat,s.lng)){m.textContent='지금 그림 지도 범위 밖이에요. 핀이 지도 밖에 놓여요.';m.className='ll-msg bad'}else{m.textContent='';m.className='ll-msg'}}
+function openStop(di,si){if(map.playing())map.stopPlay();const d=days[di],s=d.stops[si];if(!s)return;cur=[di,si];
+ const chip=$('pchip');chip.textContent=[`Day ${di+1}`,d.date,s.time].filter(Boolean).join(' · ');chip.style.background=d.color;
+ renderShots(s);fillEditor();map.select(di,si);
+ const flat=days.flatMap((dd,i)=>dd.stops.map((_,j)=>[i,j])),idx=flat.findIndex(f=>f[0]===di&&f[1]===si);$('sprev').disabled=idx<=0;$('snext').disabled=idx===flat.length-1;
+ const was=panel.classList.contains('open');panel.classList.add('open');if(map.view!==di+1||!was)map.setView(di+1);syncTools();
+ if(innerWidth<900)panel.scrollIntoView({behavior:'smooth',block:'nearest'})}
+function closePanel(){panel.classList.remove('open');map.select(null);cur=null}
+$('pclose').addEventListener('click',()=>{closePanel();map.refit()});
+const step=dir=>{if(!cur)return;const flat=days.flatMap((dd,i)=>dd.stops.map((_,j)=>[i,j]));const idx=flat.findIndex(f=>f[0]===cur[0]&&f[1]===cur[1])+dir;if(flat[idx])openStop(...flat[idx])};
+$('sprev').addEventListener('click',()=>step(-1));$('snext').addEventListener('click',()=>step(1));
+function renderShots(s){const p=$('pshots');if(!s.shots.length){p.hidden=true;p.innerHTML='';return}p.hidden=false;const done=s.shots.filter(x=>x.done).length;
+ p.innerHTML=`<h3>촬영 계획 <small>${done} / ${s.shots.length} 찍음</small></h3><ul>${s.shots.map((x,i)=>`<li><label><input type="checkbox" data-i="${i}"${x.done?' checked':''}><span>${esc(x.text)}</span></label></li>`).join('')}</ul>`}
+$('pshots').addEventListener('change',e=>{const s=stopAt(cur);if(!s||!e.target.matches('input'))return;s.shots[+e.target.dataset.i].done=e.target.checked;dirty();renderShots(s);renderTL()});
+function fillEditor(){const s=stopAt(cur);if(!s)return;F('name').value=s.name;F('jp').value=s.name_local;F('t').value=s.time;F('note').value=s.note;F('shots').value=s.shots.map(x=>x.text).join('\n');F('side').checked=s.label_side==='l';
+ F('day').innerHTML=days.map((d,i)=>`<option value="${i}"${i===cur[0]?' selected':''}>Day ${i+1}${d.date?' · '+esc(d.date):''}</option>`).join('');
+ if(document.activeElement!==F('ll'))F('ll').value=fmtLL(s);llMsg(s);const del=F('del');del.classList.remove('arm');del.textContent='이 장소 삭제'}
+const lite=()=>{dirty();map.render();renderTL();if(cur)map.select(...cur)};
+F('name').addEventListener('input',e=>{stopAt(cur).name=e.target.value.trim()||'새 장소';lite()});
+F('jp').addEventListener('input',e=>{stopAt(cur).name_local=e.target.value.trim();dirty()});
+F('note').addEventListener('input',e=>{stopAt(cur).note=e.target.value;dirty()});
+F('side').addEventListener('change',e=>{stopAt(cur).label_side=e.target.checked?'l':'';lite()});
+F('shots').addEventListener('input',e=>{const s=stopAt(cur);const old=new Map(s.shots.map(x=>[x.text,x]));s.shots=e.target.value.split('\n').map(t=>t.trim()).filter(Boolean).map(t=>old.get(t)||{id:newId(),text:t,done:false});dirty();renderShots(s);renderTL()});
+function moveTo(s,di){days.forEach(d=>{const i=d.stops.indexOf(s);if(i>=0)d.stops.splice(i,1)});days[di].stops.push(s);sortDay(days[di]);cur=[di,days[di].stops.indexOf(s)];dirty();rerender();openStop(...cur)}
+F('t').addEventListener('change',e=>{const s=stopAt(cur);s.time=e.target.value;moveTo(s,cur[0])});
+F('day').addEventListener('change',e=>moveTo(stopAt(cur),+e.target.value));
+F('ll').addEventListener('change',e=>{const m=/(-?\d+(?:\.\d+)?)\s*[,\s]\s*(-?\d+(?:\.\d+)?)/.exec(e.target.value);if(!m){F('llmsg').textContent='"33.84560, 132.76560" 같은 형식으로 넣어 주세요';F('llmsg').className='ll-msg bad';return}
+ let la=+m[1],ln=+m[2];if(Math.abs(la)>90)[la,ln]=[ln,la];const s=stopAt(cur);s.lat=+la.toFixed(6);s.lng=+ln.toFixed(6);e.target.value=fmtLL(s);dirty();rerender();llMsg(s);map.setView(cur[0]+1)});
+F('done').addEventListener('click',()=>{closePanel();map.refit()});
+F('del').addEventListener('click',e=>{const b=e.currentTarget;if(!b.classList.contains('arm')){b.classList.add('arm');b.textContent='한 번 더 누르면 삭제';setTimeout(()=>{b.classList.remove('arm');b.textContent='이 장소 삭제'},3000);return}
+ const [di,si]=cur,name=stopAt(cur).name;days[di].stops.splice(si,1);closePanel();dirty();rerender();map.refit();toast(`'${name}'을 지웠어요`)});
+
+// ---- JSON 내보내기·불러오기 (백업용)
+$('e-export').addEventListener('click',()=>{const data={app:'travel-log',version:2,trip:{title:trip.title,subtitle:trip.subtitle,map_key:trip.map_key,days:days.map(d=>({date:d.date,color:d.color,stops:d.stops.map(({time,name,name_local,lat,lng,label_side,note,shots})=>({time,name,name_local,lat,lng,label_side,note,shots:shots.map(({text,done})=>({text,done}))}))}))}};
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,1)],{type:'application/json'}));a.download=`${trip.slug}.json`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000)});
+$('e-file').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+ try{const j=JSON.parse(await f.text());let src=j.trip?.days||j.days;if(!Array.isArray(src)||!src.length)throw 0;
+  // 1단계 프로토타입 형식(t, jp, ll)도 받아 줌
+  const nd=src.map((d,i)=>({id:newId(),date:d.date||'',color:d.color||d.c||COLORS[i%COLORS.length],stops:(d.stops||[]).map(s=>({id:newId(),time:s.time??s.t??'',name:s.name||'새 장소',name_local:s.name_local??s.jp??'',lat:+(s.lat??s.ll?.[0]),lng:+(s.lng??s.ll?.[1]),label_side:s.label_side??s.side??'',note:s.note||'',shots:(s.shots||[]).map(x=>({id:newId(),text:typeof x==='string'?x:(x.text??x.t??''),done:!!x.done})),media:[]})).filter(s=>Number.isFinite(s.lat)&&Number.isFinite(s.lng))}));
+  days.splice(0,days.length,...nd);closePanel();dirty();rerender();map.setView(0);toast(`불러왔어요 · ${days.length}일, 장소 ${days.reduce((n,d)=>n+d.stops.length,0)}곳 (사진 연결은 다시 해야 해요)`,3000)}
+ catch{toast('이 파일은 읽을 수 없어요. 내보내기로 만든 JSON인지 확인해 주세요',3000)}});
+
+// ---- 타임라인
+function renderTL(){$('tl').innerHTML=days.map((d,di)=>`<div><h3><i style="background:${esc(d.color)}"></i>Day ${di+1} <small>${esc(d.date)}</small></h3>${d.stops.length?`<ol>${d.stops.map((s,si)=>{const sd=s.shots.filter(x=>x.done).length;const info=[s.media.length?`사진·영상 ${s.media.length}`:'',s.shots.length?`촬영 ${sd}/${s.shots.length}`:''].filter(Boolean).join(' · ')||esc(s.note.slice(0,24))||'메모 없음';return`<li><button data-d="${di}" data-s="${si}"><time>${esc(s.time||'--:--')}</time><div><b>${esc(s.name)}</b><span>${info}</span></div></button></li>`}).join('')}</ol>`:'<p class="empty">아직 장소가 없어요. 위에서 "＋ 장소 찍기"로 넣어 주세요.</p>'}</div>`).join('')}
+$('tl').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;$('stage').scrollIntoView({behavior:'smooth'});openStop(+b.dataset.d,+b.dataset.s)});
+
+renderTL();syncTools();setHint(false);map.setView(0,1);setSave('저장됨 ✓');
+</script>
+</body>
+</html>
