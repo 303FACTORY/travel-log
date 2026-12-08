@@ -8,6 +8,8 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/vendor/maplibre/maplibre-gl.css">
+<script src="/vendor/maplibre/maplibre-gl.js"></script>
 <link rel="stylesheet" href="/assets/app.css">
 <style>
 .home-hero{padding:clamp(40px,7vw,96px) max(5vw,16px) clamp(20px,3vw,32px)}
@@ -22,6 +24,10 @@
 .trip-card .meta{display:flex;gap:8px;flex-wrap:wrap;font-size:13px}
 .trip-card .meta span{background:var(--bg);padding:3px 10px;border-radius:99px}
 .trip-card .stamp{position:absolute;right:-14px;top:-14px;width:84px;height:84px;border-radius:50%;background:var(--mikan);opacity:.18}
+.world{position:relative;margin:0 max(2vw,8px) clamp(24px,4vw,40px);height:min(64vh,620px);min-height:380px;border-radius:18px;overflow:hidden;background:#a9dbe0;box-shadow:0 1px 0 rgba(0,0,0,.05)}
+.world .wmap{position:absolute;inset:0}
+.world .whint{position:absolute;left:14px;top:12px;z-index:2;background:var(--paper);padding:6px 14px;border-radius:99px;font:700 17px Gaegu,cursive;box-shadow:0 2px 10px rgba(0,0,0,.12);pointer-events:none}
+.world .wback{position:absolute;left:14px;bottom:14px;z-index:2;border:0;background:var(--paper);min-height:44px;padding:0 16px;border-radius:99px;font-weight:700;box-shadow:0 2px 10px rgba(0,0,0,.15)}
 .empty-home{padding:0 max(5vw,16px) 80px;color:var(--mute)}
 .foot{padding:0 max(5vw,16px) 32px;font-size:13px;color:var(--mute)}
 .foot a{color:inherit}
@@ -30,21 +36,25 @@
 <body>
 <header class="home-hero">
   <h1>Travel Log</h1>
-  <p>지도로 남기는 여행 일지. 다녀온 곳을 손그림 지도에 핀으로 찍고, 그날 걸은 길을 다시 그려 봐요.</p>
+  <p>지도로 남기는 여행 일지. 세계지도에서 여행을 고르면 그 도시로 들어가서, 그날 걸은 길을 다시 그려 봐요.</p>
 </header>
 <main>
+  <section class="world" id="world" aria-label="여행 세계지도"><div class="wmap" id="wmap"></div><div class="whint">여행 핀을 누르면 그 도시로 들어가요</div><button class="wback" id="wback" type="button" hidden>← 세계지도</button></section>
   <div class="trips" id="trips" aria-live="polite"></div>
   <p class="empty-home" id="empty" hidden>아직 공개한 여행이 없어요.</p>
 </main>
 <footer class="foot"><a href="/admin/">관리자</a></footer>
 <script type="module">
-import {esc} from '/assets/tripmap.js';
+import {esc,createWorldMap} from '/assets/tripmap.js';
 const box=document.getElementById('trips');
 try{
  const r=await fetch('/api/trips');const {trips}=await r.json();
  if(!trips.length)document.getElementById('empty').hidden=false;
  box.innerHTML=trips.map(t=>`<a class="trip-card" href="/trip?t=${encodeURIComponent(t.slug)}"><span class="stamp"></span><h2>${esc(t.title)}</h2><p>${esc(t.subtitle)}</p><div class="meta"><span>${t.day_count}일</span><span>장소 ${t.stop_count}곳</span>${t.media_count?`<span>사진·영상 ${t.media_count}</span>`:''}</div></a>`).join('');
-}catch(e){document.getElementById('empty').hidden=false;document.getElementById('empty').textContent='여행 목록을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.'}
+ const back=document.getElementById('wback');
+ const wm=createWorldMap(document.getElementById('wmap'),trips,{onOpen:()=>{back.hidden=false}});
+ back.addEventListener('click',()=>{back.hidden=true;wm.reset()});
+}catch(e){console.error(e);document.getElementById('empty').hidden=false;document.getElementById('empty').textContent='여행 목록을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.'}
 </script>
 </body>
 </html>

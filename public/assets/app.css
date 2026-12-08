@@ -23,29 +23,28 @@ button:focus-visible{outline:3px solid var(--mikan);outline-offset:2px}
 .stage{position:relative;margin:0 max(2vw,8px);border-radius:18px;overflow:hidden;background:var(--bg);box-shadow:0 1px 0 rgba(0,0,0,.05)}
 .mapwrap{position:relative;height:min(78vh,760px);min-height:440px}
 .map{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:manipulation}
-.sea{fill:var(--bg)}.wave{fill:none;stroke:var(--sea2);stroke-width:calc(var(--k)*1.6px);stroke-linecap:round}
-.land{fill:var(--land);stroke:var(--land2);stroke-width:calc(var(--k)*2.5px)}
-.mt{fill:var(--green);stroke:var(--green2);stroke-width:calc(var(--k)*1.5px);stroke-linejoin:round}
-.park{fill:var(--green);opacity:.85}
-.river{fill:none;stroke:var(--river);stroke-width:calc(var(--k)*3px);stroke-linecap:round}
-.rail{fill:none;stroke:var(--mute);stroke-width:calc(var(--k)*1.6px);stroke-dasharray:calc(var(--k)*7px) calc(var(--k)*5px);opacity:.6}
-.tram{fill:none;stroke:var(--mikan);stroke-width:calc(var(--k)*1.6px);stroke-dasharray:calc(var(--k)*3px) calc(var(--k)*4px);opacity:.8}
-.area{font-family:Gaegu,cursive;fill:var(--mute);font-size:calc(var(--k)*20px);text-anchor:middle;opacity:.85}
-.area.sm{font-size:calc(var(--k)*15px)}
-.seg{fill:none;stroke-linecap:round;stroke-width:calc(var(--k)*4.5px);transition:opacity .4s}
-.seg-c{fill:none;stroke:var(--paper);stroke-linecap:round;stroke-width:calc(var(--k)*8px);opacity:.75;transition:opacity .4s}
-.pk,.pp{transform-box:view-box;transform-origin:0 0}
-.pk{transform:scale(var(--k))}
-.pin{cursor:pointer;transition:opacity .4s}
-.pin .dot{stroke:var(--paper);stroke-width:3}
-.pin .num{fill:#fff;font:700 12px "Gowun Dodum",sans-serif;text-anchor:middle;dominant-baseline:central;pointer-events:none}
-.pin .lbl{font:700 17px Gaegu,cursive;fill:var(--ink);paint-order:stroke;stroke:var(--paper);stroke-width:4px;stroke-linejoin:round;opacity:0;transition:opacity .3s;pointer-events:none}
-.map.zoomed .pin.act .lbl,.pin.on .lbl,.pin:hover .lbl{opacity:1}
-.pin:focus{outline:none}.pin:focus-visible .ring,.pin.on .ring{opacity:1}.ring{fill:none;stroke-width:3;opacity:0}
+/* 지도 위 핀 (MapLibre 마커) */
+.pinm{width:28px;height:28px;cursor:pointer;transition:opacity .4s}
+.pinm .dot{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;border:3px solid var(--paper);color:#fff;font:700 12px "Gowun Dodum",sans-serif;box-shadow:0 2px 6px rgba(0,0,0,.25);box-sizing:border-box}
+.pinm .lbl{position:absolute;left:32px;top:50%;transform:translateY(-50%);white-space:nowrap;font:700 17px Gaegu,cursive;color:var(--ink);text-shadow:-2px 0 var(--paper),2px 0 var(--paper),0 -2px var(--paper),0 2px var(--paper),-1px -1px var(--paper),1px 1px var(--paper),1px -1px var(--paper),-1px 1px var(--paper);opacity:0;transition:opacity .3s;pointer-events:none}
+.pinm.left .lbl{left:auto;right:32px}
+.map.zoomed .pinm.act .lbl,.pinm.on .lbl,.pinm:hover .lbl{opacity:1}
+.pinm:focus{outline:none}.pinm:focus-visible .dot,.pinm.on .dot{outline:3px solid var(--ink);outline-offset:2px}
+.pinm.on{z-index:2}
 .dim{opacity:.18}.hid{opacity:0;pointer-events:none}
-.pp.pop{animation:pop .45s cubic-bezier(.3,1.6,.5,1)}
+.pinm.pop .dot{animation:pop .45s cubic-bezier(.3,1.6,.5,1)}
 @keyframes pop{from{transform:scale(0)}to{transform:scale(1)}}
-.trav circle{stroke:var(--ink);stroke-width:2.5;fill:var(--paper)}
+.trav-m{width:18px;height:18px;border-radius:50%;border:3px solid var(--ink);box-shadow:0 0 0 3px var(--paper);pointer-events:none}
+/* 홈 세계지도의 여행 핀 */
+.tripm{display:flex;align-items:center;gap:8px;border:0;background:var(--paper);padding:5px 14px 5px 6px;border-radius:99px;box-shadow:0 3px 12px rgba(0,0,0,.18);cursor:pointer;font:700 18px Gaegu,cursive;color:var(--ink);transition:transform .2s}
+.tripm:hover{transform:translateY(-2px)}
+.tripm:focus-visible{outline:3px solid var(--mikan);outline-offset:3px}
+.tripm .dot{width:16px;height:16px;border-radius:50%;border:2px solid var(--paper);box-shadow:0 0 0 2px currentColor}
+.tpop b{font:700 22px Gaegu,cursive;display:block}
+.tpop p{margin:2px 0 8px;color:var(--mute);font-size:14px}
+.tpop a{display:inline-block;background:var(--mikan);color:#2a1600;font-weight:700;text-decoration:none;padding:7px 14px;border-radius:99px}
+.maplibregl-popup-content{border-radius:14px;padding:14px 16px;font-family:"Gowun Dodum",sans-serif}
+.maplibregl-ctrl-attrib{font-size:11px}
 .ctrl{position:absolute;left:12px;bottom:12px;right:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;pointer-events:none}
 .ctrl>*{pointer-events:auto}
 .tabs{display:flex;gap:4px;background:var(--paper);border-radius:99px;padding:4px;box-shadow:0 2px 10px rgba(0,0,0,.12);flex-wrap:wrap}
@@ -96,9 +95,9 @@ body.editing .etools{display:flex}
 .etools .dayset input{width:7.5em;min-height:36px;border:1px solid var(--line);border-radius:8px;padding:0 8px;font:inherit;color:var(--ink);background:var(--paper)}
 .etools .sep{width:1px;align-self:stretch;background:var(--line);margin:0 2px}
 .etools .warn{border-color:#d9480f;color:#d9480f}
-body.editing .pin{cursor:grab}body.editing .pin:active{cursor:grabbing}
-.placing .map{cursor:crosshair}
-body.editing .pin .lbl{opacity:1}
+body.editing .pinm{cursor:grab}body.editing .pinm:active{cursor:grabbing}
+.placing .map,.placing .map .maplibregl-canvas{cursor:crosshair}
+body.editing .pinm .lbl{opacity:1}
 .panel .pedit{display:none}
 .panel.editing .pview{display:none}.panel.editing .pedit{display:grid}
 .pedit{gap:12px;margin-top:12px}

@@ -8,6 +8,8 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/vendor/maplibre/maplibre-gl.css">
+<script src="/vendor/maplibre/maplibre-gl.js"></script>
 <link rel="stylesheet" href="/assets/app.css">
 <link rel="stylesheet" href="/assets/admin.css">
 </head>
@@ -126,7 +128,7 @@ addEventListener('beforeunload',e=>{if(saveT&&saveEl.textContent==='저장 대�
 
 // ---- 위쪽: 이름, 공개, 설정
 $('t-map').innerHTML=basemapList.map(b=>`<option value="${b.key}">${esc(b.label)}</option>`).join('');
-function syncTop(){$('t-title').value=trip.title;$('t-sub').value=trip.subtitle;if(document.activeElement!==$('t-slug'))$('t-slug').value=trip.slug;$('t-map').value=trip.map_key;$('t-pub').checked=trip.published;const v=$('t-view');v.hidden=!trip.published;v.href='/trip?t='+encodeURIComponent(trip.slug)}
+function syncTop(){$('t-title').value=trip.title;$('t-sub').value=trip.subtitle;if(document.activeElement!==$('t-slug'))$('t-slug').value=trip.slug;$('t-map').value=basemapList.some(b=>b.key===trip.map_key)?trip.map_key:basemapList[0].key;$('t-pub').checked=trip.published;const v=$('t-view');v.hidden=!trip.published;v.href='/trip?t='+encodeURIComponent(trip.slug)}
 syncTop();
 $('t-title').addEventListener('input',e=>{trip.title=e.target.value.trim()||'새 여행';dirty()});
 $('t-sub').addEventListener('input',e=>{trip.subtitle=e.target.value;dirty()});
@@ -167,7 +169,7 @@ twoTap(delDayBtn,'이 Day 삭제','한 번 더 누르면 삭제',()=>{if(days.le
 // ---- 장소 패널
 const F=k=>$('f-'+k);
 const fmtLL=s=>`${(+s.lat).toFixed(5)}, ${(+s.lng).toFixed(5)}`;
-function llMsg(s){const m=F('llmsg');if(!map.inMap(s.lat,s.lng)){m.textContent='지금 그림 지도 범위 밖이에요. 핀이 지도 밖에 놓여요.';m.className='ll-msg bad'}else{m.textContent='';m.className='ll-msg'}}
+function llMsg(s){const m=F('llmsg');m.textContent='';m.className='ll-msg'}
 function openStop(di,si){if(map.playing())map.stopPlay();const d=days[di],s=d.stops[si];if(!s)return;cur=[di,si];
  const chip=$('pchip');chip.textContent=[`Day ${di+1}`,d.date,s.time].filter(Boolean).join(' · ');chip.style.background=d.color;
  renderShots(s);fillEditor();map.select(di,si);

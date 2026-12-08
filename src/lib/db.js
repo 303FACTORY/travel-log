@@ -26,11 +26,13 @@ export async function listTrips(db,{userId,publishedOnly}){
  const q=`SELECT ${tripCols.split(',').map(c=>'t.'+c).join(',')},
   (SELECT COUNT(*) FROM days d WHERE d.trip_id=t.id) AS day_count,
   (SELECT COUNT(*) FROM stops s WHERE s.trip_id=t.id) AS stop_count,
-  (SELECT COUNT(*) FROM media m WHERE m.trip_id=t.id) AS media_count
-  FROM trips t WHERE ${where} ORDER BY t.updated_at DESC`;
+  (SELECT COUNT(*) FROM media m WHERE m.trip_id=t.id) AS media_count,
+  b.min_lat,b.max_lat,b.min_lng,b.max_lng
+  FROM trips t LEFT JOIN (SELECT trip_id,MIN(lat) AS min_lat,MAX(lat) AS max_lat,MIN(lng) AS min_lng,MAX(lng) AS max_lng FROM stops WHERE lat IS NOT NULL AND lng IS NOT NULL GROUP BY trip_id) b ON b.trip_id=t.id WHERE ${where} ORDER BY t.updated_at DESC`;
  const st=publishedOnly?db.prepare(q):db.prepare(q).bind(userId);
  const {results}=await st.all();
- return results.map(t=>({...pubTrip(t),day_count:t.day_count,stop_count:t.stop_count,media_count:t.media_count}));
+ return results.map(t=>{const has=t.min_lat!=null;return{...pubTrip(t),day_count:t.day_count,stop_count:t.stop_count,media_count:t.media_count,
+  ...(has?{min_lat:t.min_lat,max_lat:t.max_lat,min_lng:t.min_lng,max_lng:t.max_lng,center_lat:(t.min_lat+t.max_lat)/2,center_lng:(t.min_lng+t.max_lng)/2}:{})}});
 }
 
 export async function findTrip(db,{id,slug,userId}){
