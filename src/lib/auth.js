@@ -25,16 +25,18 @@ async function verifyAccessJwt(token,env){
  return String(payload.email||'').toLowerCase();
 }
 
-export async function adminEmail(request,env){
+// 결과: {email} 또는 {reason} (왜 막혔는지 화면에 보여 주기 위해)
+export async function adminCheck(request,env){
  if(env.ACCESS_TEAM_DOMAIN&&env.ACCESS_AUD){
   const token=request.headers.get('cf-access-jwt-assertion')||(request.headers.get('cookie')||'').match(/CF_Authorization=([^;]+)/)?.[1];
-  if(!token)return null;
-  try{return await verifyAccessJwt(token,env)}catch{return null}
+  if(!token)return{reason:'Cloudflare 로그인 정보가 없어요. 관리자 주소를 새로고침해서 다시 로그인해 주세요'};
+  try{return{email:await verifyAccessJwt(token,env)}}catch(e){return{reason:`로그인 확인 실패(${e.message}). ACCESS_AUD와 ACCESS_TEAM_DOMAIN 값을 확인해 주세요`}}
  }
  const host=new URL(request.url).hostname;
- if(env.DEV_ADMIN_EMAIL&&(host==='localhost'||host==='127.0.0.1'))return env.DEV_ADMIN_EMAIL.toLowerCase();
- return null;
+ if(env.DEV_ADMIN_EMAIL&&(host==='localhost'||host==='127.0.0.1'))return{email:env.DEV_ADMIN_EMAIL.toLowerCase()};
+ return{reason:'사이트에 ACCESS_TEAM_DOMAIN, ACCESS_AUD 설정값이 아직 없어요'};
 }
+export async function adminEmail(request,env){return(await adminCheck(request,env)).email||null}
 
 // 허용된 관리자만 (플랫폼으로 열기 전까지는 ADMIN_EMAILS 목록으로 제한)
 export function allowed(email,env){
