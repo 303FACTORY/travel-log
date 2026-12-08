@@ -38,15 +38,12 @@ http://localhost:8788/admin/ 에서 "마쓰야마 샘플로 시작하기"를 누
 GitHub `main`에 올리면 Cloudflare Workers Builds가 `npx wrangler deploy`로 자동 배포해요.
 DB(`travel-log`)와 사진 저장소(`travel-log-media`)는 Osh@303factory.com 계정에 만들어져 있어요. DB 구조를 바꿀 때는 `npm run db:remote`.
 
-### 관리자 잠그기 (한 번만)
+### 관리자 잠그기 (설정 완료)
 
-1. Cloudflare 대시보드 → Workers & Pages → travel-log → Settings → Domains & Routes에서 workers.dev 주소의 **Cloudflare Access**를 켜기 (또는 Zero Trust → Access → Applications에서 Self-hosted 앱으로 `/admin`, `/api/admin` 경로 추가)
-2. 정책: Allow, Emails = 내 이메일
-3. 앱의 **Application Audience (AUD) Tag**를 복사
-4. travel-log → Settings → Variables and Secrets에 추가
-   - `ACCESS_TEAM_DOMAIN` = `<팀이름>.cloudflareaccess.com`
-   - `ACCESS_AUD` = 3번 값
-   - `ADMIN_EMAILS` = 내 이메일 (쉼표로 여러 명)
+- Zero Trust → Access → Applications의 **Travel Log 관리자** 앱이 `/admin`, `/api/admin` 경로만 이메일 로그인으로 막아요. 들어올 수 있는 이메일은 그 앱의 정책에서 바꿔요.
+- 팀 주소 `ACCESS_TEAM_DOMAIN`은 `wrangler.toml`에 들어 있어요.
+- travel-log → Settings → Variables and Secrets에 **`ADMIN_EMAILS`**(Secret, 쉼표로 여러 명)를 넣어야 관리자 API가 열려요. 정책의 이메일과 같게 맞춰 주세요.
+- (선택) 앱의 AUD Tag를 `ACCESS_AUD`로 넣으면 이 앱 전용 로그인인지까지 확인해요.
 
 이 값이 없으면 운영 주소에서는 관리자 API가 전부 막혀요.
 

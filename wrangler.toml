@@ -12,6 +12,10 @@ html_handling = "auto-trailing-slash"
 not_found_handling = "none"
 run_worker_first = ["/api/*", "/media/*"]
 
+# Cloudflare Access 팀 주소 (관리자 로그인 확인용, 비밀값 아님). 관리자 이메일은 대시보드에서 ADMIN_EMAILS(Secret)로
+[vars]
+ACCESS_TEAM_DOMAIN = "misty-night-c99e.cloudflareaccess.com"
+
 [observability]
 enabled = true
 

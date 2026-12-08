@@ -19,22 +19,23 @@ async function verifyAccessJwt(token,env){
  if(!ok)throw new Error('sig');
  const now=Date.now()/1000;
  if(payload.exp&&payload.exp<now)throw new Error('expired');
- const aud=Array.isArray(payload.aud)?payload.aud:[payload.aud];
- if(!aud.includes(env.ACCESS_AUD))throw new Error('aud');
+ // ACCESS_AUD가 있으면 이 앱 전용 토큰인지까지 확인. 없으면 서명·팀 확인 + ADMIN_EMAILS로 제한
+ if(env.ACCESS_AUD){const aud=Array.isArray(payload.aud)?payload.aud:[payload.aud];if(!aud.includes(env.ACCESS_AUD))throw new Error('aud')}
  if(payload.iss&&payload.iss!==`https://${domain}`)throw new Error('iss');
  return String(payload.email||'').toLowerCase();
 }
 
 // 결과: {email} 또는 {reason} (왜 막혔는지 화면에 보여 주기 위해)
 export async function adminCheck(request,env){
- if(env.ACCESS_TEAM_DOMAIN&&env.ACCESS_AUD){
+ if(env.ACCESS_TEAM_DOMAIN){
+  if(!env.ACCESS_AUD&&!String(env.ADMIN_EMAILS||'').trim())return{reason:'ADMIN_EMAILS(관리자 이메일) 설정값이 아직 없어요'};
   const token=request.headers.get('cf-access-jwt-assertion')||(request.headers.get('cookie')||'').match(/CF_Authorization=([^;]+)/)?.[1];
   if(!token)return{reason:'Cloudflare 로그인 정보가 없어요. 관리자 주소를 새로고침해서 다시 로그인해 주세요'};
-  try{return{email:await verifyAccessJwt(token,env)}}catch(e){return{reason:`로그인 확인 실패(${e.message}). ACCESS_AUD와 ACCESS_TEAM_DOMAIN 값을 확인해 주세요`}}
+  try{return{email:await verifyAccessJwt(token,env)}}catch(e){return{reason:`로그인 확인 실패(${e.message}). ACCESS_TEAM_DOMAIN 값을 확인해 주세요`}}
  }
  const host=new URL(request.url).hostname;
  if(env.DEV_ADMIN_EMAIL&&(host==='localhost'||host==='127.0.0.1'))return{email:env.DEV_ADMIN_EMAIL.toLowerCase()};
- return{reason:'사이트에 ACCESS_TEAM_DOMAIN, ACCESS_AUD 설정값이 아직 없어요'};
+ return{reason:'사이트에 ACCESS_TEAM_DOMAIN 설정값이 없어요'};
 }
 export async function adminEmail(request,env){return(await adminCheck(request,env)).email||null}
 
