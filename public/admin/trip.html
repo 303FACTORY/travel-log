@@ -59,10 +59,20 @@
 </section>
 <section class="band">
   <h2 class="secttl">날짜별 동선</h2>
+  <p class="muted" style="margin:-10px 0 16px">왼쪽 점 손잡이를 끌어서 순서를 바꾸거나 다른 날로 옮겨요. 지도 경로도 그 순서대로 이어져요.</p>
   <div class="tl" id="tl"></div>
 </section>
 <div class="toast" id="toast"></div>
 <style>.pedit .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tl .dnd{min-height:44px}
+.tl li.it{display:flex;align-items:stretch;gap:4px}
+.tl li.it>button{flex:1}
+.grip{display:flex;align-items:center;justify-content:center;width:34px;flex:none;color:var(--mute);cursor:grab;touch-action:none;user-select:none;font-size:18px;border-top:1px dashed var(--sea2);border-radius:6px}
+.grip:hover,.grip:focus-visible{color:var(--ink);background:var(--line);outline:none}
+.tl li.dragging{position:fixed;z-index:30;background:var(--paper);box-shadow:0 8px 24px rgba(0,0,0,.18);border-radius:10px;pointer-events:none;opacity:.95}
+.tl li.ph{border:2px dashed var(--mikan);border-radius:10px;background:light-dark(#fff4e3,#2b2620);list-style:none}
+.tl li.emptydrop{padding:12px 8px;border:1px dashed var(--sea2);border-radius:10px;color:var(--mute);font-size:14px}.tl li.emptydrop.hide{display:none}
+.sortbtn{margin-inline-start:auto;border:1px solid var(--line);background:var(--paper);border-radius:8px;font:13px "Gowun Dodum",sans-serif;padding:4px 8px;color:var(--mute)}
 .prep{padding-bottom:8px;scroll-margin-top:56px}
 .prephead{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:14px}.prephead .secttl{margin:0}
 .prepbar{flex:0 1 220px;height:10px;border-radius:99px;background:var(--line);overflow:hidden}.prepfill{display:block;height:100%;width:0;background:#2b8a3e;transition:width .3s}
@@ -180,8 +190,9 @@ F('jp').addEventListener('input',e=>{stopAt(cur).name_local=e.target.value.trim(
 F('note').addEventListener('input',e=>{stopAt(cur).note=e.target.value;dirty()});
 F('side').addEventListener('change',e=>{stopAt(cur).label_side=e.target.checked?'l':'';lite()});
 F('shots').addEventListener('input',e=>{const s=stopAt(cur);const old=new Map(s.shots.map(x=>[x.text,x]));s.shots=e.target.value.split('\n').map(t=>t.trim()).filter(Boolean).map(t=>old.get(t)||{id:newId(),text:t,done:false});dirty();renderShots(s);renderTL()});
-function moveTo(s,di){days.forEach(d=>{const i=d.stops.indexOf(s);if(i>=0)d.stops.splice(i,1)});days[di].stops.push(s);sortDay(days[di]);cur=[di,days[di].stops.indexOf(s)];dirty();rerender();openStop(...cur)}
-F('t').addEventListener('change',e=>{const s=stopAt(cur);s.time=e.target.value;moveTo(s,cur[0])});
+// 순서는 직접 정해요 (날짜별 동선 목록에서 끌어서 바꾸기). 다른 날로 옮기면 그날 맨 끝에 붙어요
+function moveTo(s,di){days.forEach(d=>{const i=d.stops.indexOf(s);if(i>=0)d.stops.splice(i,1)});days[di].stops.push(s);cur=[di,days[di].stops.indexOf(s)];dirty();rerender();openStop(...cur)}
+F('t').addEventListener('change',e=>{const s=stopAt(cur);s.time=e.target.value;dirty();renderTL();openStop(...cur)});
 F('day').addEventListener('change',e=>moveTo(stopAt(cur),+e.target.value));
 F('ll').addEventListener('change',e=>{const m=/(-?\d+(?:\.\d+)?)\s*[,\s]\s*(-?\d+(?:\.\d+)?)/.exec(e.target.value);if(!m){F('llmsg').textContent='"33.84560, 132.76560" 같은 형식으로 넣어 주세요';F('llmsg').className='ll-msg bad';return}
  let la=+m[1],ln=+m[2];if(Math.abs(la)>90)[la,ln]=[ln,la];const s=stopAt(cur);s.lat=+la.toFixed(6);s.lng=+ln.toFixed(6);e.target.value=fmtLL(s);dirty();rerender();llMsg(s);map.setView(cur[0]+1)});
@@ -221,8 +232,26 @@ plist.addEventListener('submit',e=>{e.preventDefault();const f=e.target,inp=f.qu
 renderPrep();
 
 // ---- 타임라인
-function renderTL(){$('tl').innerHTML=days.map((d,di)=>`<div><h3><i style="background:${esc(d.color)}"></i>Day ${di+1} <small>${esc(d.date)}</small></h3>${d.stops.length?`<ol>${d.stops.map((s,si)=>{const sd=s.shots.filter(x=>x.done).length;const info=[s.media.length?`사진·영상 ${s.media.length}`:'',s.shots.length?`촬영 ${sd}/${s.shots.length}`:''].filter(Boolean).join(' · ')||esc(s.note.slice(0,24))||'메모 없음';return`<li><button data-d="${di}" data-s="${si}"><time>${esc(s.time||'--:--')}</time><div><b>${esc(s.name)}</b><span>${info}</span></div></button></li>`}).join('')}</ol>`:'<p class="empty">아직 장소가 없어요. 위에서 "＋ 장소 찍기"로 넣어 주세요.</p>'}</div>`).join('')}
-$('tl').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;$('stage').scrollIntoView({behavior:'smooth'});openStop(+b.dataset.d,+b.dataset.s)});
+function renderTL(){$('tl').innerHTML=days.map((d,di)=>`<div><h3><i style="background:${esc(d.color)}"></i>Day ${di+1} <small>${esc(d.date)}</small>${d.stops.length>1?`<button type="button" class="sortbtn" data-sort="${di}" title="이 날 장소를 시간 순서로 정렬">시간순</button>`:''}</h3><ol class="dnd" data-d="${di}">${d.stops.map((s,si)=>{const sd=s.shots.filter(x=>x.done).length;const info=[s.media.length?`사진·영상 ${s.media.length}`:'',s.shots.length?`촬영 ${sd}/${s.shots.length}`:''].filter(Boolean).join(' · ')||esc(s.note.slice(0,24))||'메모 없음';return`<li class="it"><span class="grip" role="button" tabindex="0" data-d="${di}" data-s="${si}" aria-label="${esc(s.name)} 순서 바꾸기 (끌거나 위아래 화살표)"><svg width="12" height="18" viewBox="0 0 12 18" aria-hidden="true" fill="currentColor"><circle cx="3" cy="3" r="1.6"/><circle cx="9" cy="3" r="1.6"/><circle cx="3" cy="9" r="1.6"/><circle cx="9" cy="9" r="1.6"/><circle cx="3" cy="15" r="1.6"/><circle cx="9" cy="15" r="1.6"/></svg></span><button data-d="${di}" data-s="${si}"><time>${esc(s.time||'--:--')}</time><div><b>${esc(s.name)}</b><span>${info}</span></div></button></li>`}).join('')||'<li class="emptydrop">아직 장소가 없어요. 지도에서 "＋ 장소 찍기"로 넣거나, 다른 날 장소를 여기로 끌어오세요.</li>'}</ol></div>`).join('')}
+// ---- 동선 순서: 끌어서 놓기 (마우스·터치), 키보드는 위아래 화살표
+const tl=$('tl');let dd=null;
+function placeStop(s,di,idx){const keepCur=stopAt(cur);days.forEach(d=>{const i=d.stops.indexOf(s);if(i>=0)d.stops.splice(i,1)});days[di].stops.splice(Math.max(0,Math.min(idx,days[di].stops.length)),0,s);
+ if(keepCur){const ndi=days.findIndex(d=>d.stops.includes(keepCur));cur=[ndi,days[ndi].stops.indexOf(keepCur)]}dirty();rerender();if(cur&&panel.classList.contains('open'))openStop(...cur)}
+tl.addEventListener('pointerdown',e=>{const g=e.target.closest('.grip');if(!g||e.button>0)return;e.preventDefault();const li=g.closest('li'),r=li.getBoundingClientRect();
+ dd={li,g,s:days[+g.dataset.d].stops[+g.dataset.s],dy:e.clientY-r.top,ph:document.createElement('li')};dd.ph.className='ph';dd.ph.style.height=r.height+'px';li.after(dd.ph);
+ Object.assign(li.style,{width:r.width+'px',left:r.left+'px',top:r.top+'px'});li.classList.add('dragging');g.setPointerCapture(e.pointerId)});
+tl.addEventListener('pointermove',e=>{if(!dd)return;dd.li.style.top=(e.clientY-dd.dy)+'px';
+ if(e.clientY<70)scrollBy(0,-12);else if(e.clientY>innerHeight-70)scrollBy(0,12);
+ const el=document.elementFromPoint(e.clientX,e.clientY),ol=el&&el.closest('ol.dnd');if(!ol)return;
+ const items=[...ol.querySelectorAll(':scope>li.it:not(.dragging)')];const before=items.find(it=>{const r=it.getBoundingClientRect();return e.clientY<r.top+r.height/2});
+ before?ol.insertBefore(dd.ph,before):ol.appendChild(dd.ph);ol.querySelector(':scope>.emptydrop')?.classList.add('hide')});
+const endDrag=()=>{if(!dd)return;const {ph,s}=dd,ol=ph.parentElement,di=+ol.dataset.d;const idx=[...ol.querySelectorAll(':scope>li.it:not(.dragging),:scope>li.ph')].indexOf(ph);dd=null;placeStop(s,di,idx);toast('순서를 바꿨어요')};
+tl.addEventListener('pointerup',endDrag);tl.addEventListener('pointercancel',endDrag);
+tl.addEventListener('keydown',e=>{const g=e.target.closest('.grip');if(!g||(e.key!=='ArrowUp'&&e.key!=='ArrowDown'))return;e.preventDefault();
+ let di=+g.dataset.d,si=+g.dataset.s;const s=days[di].stops[si];
+ if(e.key==='ArrowUp'){if(si>0)si--;else if(di>0){di--;si=days[di].stops.length}else return}else{if(si<days[di].stops.length-1)si++;else if(di<days.length-1){di++;si=0}else return}
+ placeStop(s,di,si);const ndi=days.findIndex(d=>d.stops.includes(s));tl.querySelector(`.grip[data-d="${ndi}"][data-s="${days[ndi].stops.indexOf(s)}"]`)?.focus()});
+$('tl').addEventListener('click',e=>{const sb=e.target.closest('[data-sort]');if(sb){const keep=stopAt(cur);sortDay(days[+sb.dataset.sort]);if(keep){const ndi=days.findIndex(d=>d.stops.includes(keep));cur=[ndi,days[ndi].stops.indexOf(keep)]}dirty();rerender();toast('시간 순서로 정렬했어요');return}const b=e.target.closest('button[data-s]');if(!b)return;$('stage').scrollIntoView({behavior:'smooth'});openStop(+b.dataset.d,+b.dataset.s)});
 
 renderTL();syncTools();setHint(false);map.setView(0,1);setSave('저장됨 ✓');
 </script>
