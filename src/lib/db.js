@@ -74,6 +74,7 @@ export async function saveTrip(db,trip,body){
  // 다른 여행의 id를 덮어쓰지 않도록: 이미 존재하는데 내 것이 아닌 id면 새로 발급
  const taken=allIds.length?new Set((await db.prepare(`SELECT id FROM days WHERE id IN (SELECT value FROM json_each(?1)) UNION SELECT id FROM stops WHERE id IN (SELECT value FROM json_each(?1))`).bind(JSON.stringify(allIds)).all()).results.map(r=>r.id)):new Set();
  const safeId=id=>(typeof id==='string'&&id.length<=64&&(!taken.has(id)||mine.has(id)))?id:uid();
+ let hasMedia=false;const listed=[];
  days.forEach((d,di)=>{
   const dayId=safeId(d.id);dayIds.push(dayId);
   stmts.push(db.prepare(`INSERT INTO days(id,trip_id,idx,date,color) VALUES(?1,?2,?3,?4,?5) ON CONFLICT(id) DO UPDATE SET idx=excluded.idx,date=excluded.date,color=excluded.color`).bind(dayId,trip.id,di,str(d.date,40),COLOR_RE.test(d.color)?d.color:'#ef6c00'));
@@ -85,6 +86,8 @@ export async function saveTrip(db,trip,body){
     .bind(stopId,trip.id,dayId,si,str(s.time,5),str(s.name,120).trim()||'새 장소',str(s.name_local,120),lat,lng,s.label_side==='l'?'l':'',str(s.note,4000)));
    stmts.push(db.prepare('DELETE FROM shots WHERE stop_id=?1').bind(stopId));
    (Array.isArray(s.shots)?s.shots.slice(0,100):[]).forEach((sh,hi)=>{const t=str(sh.text,300).trim();if(t)stmts.push(db.prepare('INSERT INTO shots(id,stop_id,idx,text,done) VALUES(?1,?2,?3,?4,?5)').bind(uid(),stopId,hi,t,sh.done?1:0))});
+   // 사진 순서·붙은 장소 (화면이 보낸 사진 id 목록 그대로)
+   if(Array.isArray(s.media)){hasMedia=true;s.media.slice(0,500).forEach((mid,mi)=>{if(typeof mid==='string'&&mid.length<=64){listed.push(mid);stmts.push(db.prepare('UPDATE media SET stop_id=?1,idx=?2 WHERE id=?3 AND trip_id=?4').bind(stopId,mi,mid,trip.id))}})}
   });
  });
  // 준비 리스트: 보냈을 때만 통째로 바꾸기
@@ -92,6 +95,8 @@ export async function saveTrip(db,trip,body){
   stmts.push(db.prepare('DELETE FROM prep_items WHERE trip_id=?1').bind(trip.id));
   body.prep.slice(0,500).forEach((it,i)=>{const t=str(it.text,300).trim();if(t)stmts.push(db.prepare('INSERT INTO prep_items(id,trip_id,idx,category,text,done) VALUES(?1,?2,?3,?4,?5,?6)').bind(uid(),trip.id,i,str(it.category,40).trim(),t,it.done?1:0))});
  }
+ // 어느 장소에도 없는 사진은 '안 붙은 사진'으로
+ if(hasMedia)stmts.push(db.prepare(`UPDATE media SET stop_id=NULL WHERE trip_id=?1 AND stop_id IS NOT NULL AND id NOT IN (SELECT value FROM json_each(?2))`).bind(trip.id,JSON.stringify(listed)));
  // 목록에서 빠진 장소·날짜 지우기 (장소 먼저: 다른 날로 옮긴 장소가 같이 지워지지 않게)
  stmts.push(db.prepare(`DELETE FROM stops WHERE trip_id=?1 AND id NOT IN (SELECT value FROM json_each(?2))`).bind(trip.id,JSON.stringify(stopIds)));
  stmts.push(db.prepare(`DELETE FROM days WHERE trip_id=?1 AND id NOT IN (SELECT value FROM json_each(?2))`).bind(trip.id,JSON.stringify(dayIds)));

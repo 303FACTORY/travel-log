@@ -36,11 +36,13 @@
   <div class="etools" id="etools" aria-label="편집 도구">
     <button class="pri" id="e-place" aria-pressed="false">＋ 장소 찍기</button>
     <span class="dayset"><span id="e-daylbl">Day 1 날짜</span><input id="e-date" aria-label="이 날의 날짜" placeholder="12.27 일"></span>
+    <button id="e-photo" type="button">사진 올리기</button><input type="file" id="e-photofile" accept="image/*" multiple hidden>
     <button id="e-addday">＋ Day</button>
     <button id="e-delday">이 Day 삭제</button>
   </div>
   <aside class="panel editing" id="panel" aria-live="polite">
     <div class="ph"><span class="chip" id="pchip"></span><button class="x" id="pclose" aria-label="닫기">×</button></div>
+    <div class="pmedia" id="pmedia" hidden></div>
     <div class="shots" id="pshots" hidden></div>
     <form class="pedit" id="pedit" autocomplete="off" onsubmit="return false">
       <label>장소 이름<input id="f-name" maxlength="120"></label>
@@ -63,6 +65,11 @@
   <h2 class="secttl">날짜별 동선</h2>
   <p class="muted" style="margin:-10px 0 16px">왼쪽 점 손잡이를 끌어서 순서를 바꾸거나 다른 날로 옮겨요. 지도 경로도 그 순서대로 이어져요.</p>
   <div class="tl" id="tl"></div>
+</section>
+<section class="band" id="loosebox" hidden>
+  <h2 class="secttl">장소에 안 붙은 사진</h2>
+  <p class="muted" style="margin:-10px 0 16px">위치 정보가 없는 사진이에요. 지도에서 장소를 연 다음 사진을 누르면 그 장소로 옮겨져요.</p>
+  <div class="mgrid" id="loose"></div>
 </section>
 <div class="toast" id="toast"></div>
 <style>.pedit .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -97,11 +104,21 @@
 .prepempty{background:var(--paper);border-radius:14px;padding:28px 18px;text-align:center}
 .prepempty p{margin:0 0 12px;color:var(--mute)}
 .prepempty .row{justify-content:center}
+.pmedia{margin:10px 0 4px}.pmedia h3{margin:0 0 8px;font:700 18px Gaegu,cursive}
+.mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:6px}
+.mth{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;background:var(--line)}
+.mth img{width:100%;height:100%;object-fit:cover;display:block}
+.mth .smp{display:grid;place-items:center;height:100%;font-size:12px;color:var(--mute)}
+.mth button.mdel{position:absolute;right:4px;top:4px;width:28px;height:28px;border:0;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;font-size:15px;line-height:1}
+.mth button.mdel.arm{background:#d9480f;width:auto;padding:0 8px;border-radius:99px;font-size:12px}
+.mth time{position:absolute;left:4px;bottom:4px;background:rgba(0,0,0,.55);color:#fff;font-size:11px;padding:1px 6px;border-radius:99px}
+#loose .mth{cursor:pointer}
 </style>
 <script type="module">
 import {createTripMap,basemapList,COLORS,esc,tmin,sortDay} from '/assets/tripmap.js';
 import {api,toast} from '/assets/admin.js';
 import {PREP_CATEGORIES,PREP_TEMPLATE} from '/assets/prep-template.js';
+import {readMeta,shrink,meters,dayMD,takenMD,takenHM} from '/assets/photos.js';
 const $=id=>document.getElementById(id);
 const id=new URLSearchParams(location.search).get('id');
 let trip;
@@ -120,7 +137,7 @@ function setSave(t,bad){saveEl.textContent=t;saveEl.classList.toggle('bad',!!bad
 function dirty(){setSave('저장 대기…');clearTimeout(saveT);saveT=setTimeout(doSave,700)}
 async function doSave(){if(saving){again=true;return}saving=true;setSave('저장 중…');
  const body={prep:prep.map(({category,text,done})=>({category,text,done})),updated_at:trip.updated_at,title:trip.title,subtitle:trip.subtitle,slug:trip.slug,map_key:trip.map_key,published:trip.published,
-  days:days.map(d=>({id:d.id,date:d.date,color:d.color,stops:d.stops.map(s=>({id:s.id,time:s.time,name:s.name,name_local:s.name_local,lat:s.lat,lng:s.lng,label_side:s.label_side,note:s.note,shots:s.shots}))}))};
+  days:days.map(d=>({id:d.id,date:d.date,color:d.color,stops:d.stops.map(s=>({id:s.id,time:s.time,name:s.name,name_local:s.name_local,lat:s.lat,lng:s.lng,label_side:s.label_side,note:s.note,shots:s.shots,media:s.media.map(m=>m.id)}))}))};
  try{const r=await api('/api/admin/trips/'+trip.id,{method:'PUT',body});trip.updated_at=r.trip.updated_at;trip.slug=r.trip.slug;syncTop();setSave('저장됨 ✓')}
  catch(e){setSave(e.message,true);if(e.status===400){$('t-slug').value=trip.slug}}
  saving=false;if(again){again=false;doSave()}}
@@ -172,7 +189,7 @@ const fmtLL=s=>`${(+s.lat).toFixed(5)}, ${(+s.lng).toFixed(5)}`;
 function llMsg(s){const m=F('llmsg');m.textContent='';m.className='ll-msg'}
 function openStop(di,si){if(map.playing())map.stopPlay();const d=days[di],s=d.stops[si];if(!s)return;cur=[di,si];
  const chip=$('pchip');chip.textContent=[`Day ${di+1}`,d.date,s.time].filter(Boolean).join(' · ');chip.style.background=d.color;
- renderShots(s);fillEditor();map.select(di,si);
+ renderShots(s);renderMedia(s);fillEditor();map.select(di,si);
  const flat=days.flatMap((dd,i)=>dd.stops.map((_,j)=>[i,j])),idx=flat.findIndex(f=>f[0]===di&&f[1]===si);$('sprev').disabled=idx<=0;$('snext').disabled=idx===flat.length-1;
  const was=panel.classList.contains('open');panel.classList.add('open');if(map.view!==di+1||!was)map.setView(di+1);syncTools();
  if(innerWidth<900)panel.scrollIntoView({behavior:'smooth',block:'nearest'})}
@@ -254,6 +271,62 @@ tl.addEventListener('keydown',e=>{const g=e.target.closest('.grip');if(!g||(e.ke
  if(e.key==='ArrowUp'){if(si>0)si--;else if(di>0){di--;si=days[di].stops.length}else return}else{if(si<days[di].stops.length-1)si++;else if(di<days.length-1){di++;si=0}else return}
  placeStop(s,di,si);const ndi=days.findIndex(d=>d.stops.includes(s));tl.querySelector(`.grip[data-d="${ndi}"][data-s="${days[ndi].stops.indexOf(s)}"]`)?.focus()});
 $('tl').addEventListener('click',e=>{const sb=e.target.closest('[data-sort]');if(sb){const keep=stopAt(cur);sortDay(days[+sb.dataset.sort]);if(keep){const ndi=days.findIndex(d=>d.stops.includes(keep));cur=[ndi,days[ndi].stops.indexOf(keep)]}dirty();rerender();toast('시간 순서로 정렬했어요');return}const b=e.target.closest('button[data-s]');if(!b)return;$('stage').scrollIntoView({behavior:'smooth'});openStop(+b.dataset.d,+b.dataset.s)});
+
+// ---- 사진 올리기: 위치가 있으면 250m 안의 장소에 붙이고, 없으면 새 핀을 만들어요
+const loose=trip.unassigned_media||[];
+const NEAR=250;
+const thumb=(m,extra='')=>`<div class="mth" data-m="${esc(m.id)}">${m.url&&m.kind==='photo'?`<img src="${esc(m.url)}" alt="" loading="lazy">`:`<span class="smp">${m.kind==='video'?'영상':'샘플'}</span>`}${m.taken_at?`<time>${esc(takenHM(m.taken_at))}</time>`:''}${extra}</div>`;
+function renderMedia(s){const p=$('pmedia');if(!s||!s.media.length){p.hidden=true;p.innerHTML='';return}p.hidden=false;
+ p.innerHTML=`<h3>사진·영상 ${s.media.length}</h3><div class="mgrid">${s.media.map(m=>thumb(m,`<button type="button" class="mdel" aria-label="사진 삭제">×</button>`)).join('')}</div>`}
+function renderLoose(){$('loosebox').hidden=!loose.length;$('loose').innerHTML=loose.map(m=>thumb(m,`<button type="button" class="mdel" aria-label="사진 삭제">×</button>`)).join('')}
+async function delMedia(btn,list,after){const box=btn.closest('.mth'),mid=box.dataset.m;
+ if(!btn.classList.contains('arm')){btn.classList.add('arm');btn.textContent='삭제';setTimeout(()=>{btn.classList.remove('arm');btn.textContent='×'},3000);return}
+ try{await api(`/api/admin/trips/${trip.id}/media/${encodeURIComponent(mid)}`,{method:'DELETE'})}catch(e){if(e.status!==404){toast(e.message);return}}
+ const i=list.findIndex(m=>m.id===mid);if(i>=0)list.splice(i,1);after();toast('사진을 지웠어요')}
+$('pmedia').addEventListener('click',e=>{const b=e.target.closest('.mdel');const s=stopAt(cur);if(!b||!s)return;delMedia(b,s.media,()=>{dirty();renderMedia(s);renderTL()})});
+$('loose').addEventListener('click',e=>{const b=e.target.closest('.mdel');if(b){delMedia(b,loose,renderLoose);return}
+ const box=e.target.closest('.mth');if(!box)return;const s=stopAt(cur);if(!s){toast('지도에서 장소를 먼저 열어 주세요');return}
+ const i=loose.findIndex(m=>m.id===box.dataset.m);if(i<0)return;s.media.push(...loose.splice(i,1));dirty();renderLoose();renderMedia(s);renderTL();toast(`${s.name}에 붙였어요`)});
+
+function dayFor(t){const md=takenMD(t);const i=md?days.findIndex(d=>dayMD(d.date)===md):-1;return i}
+function insertByTime(d,stop){const t=tmin(stop.time);let i=d.stops.findIndex(s=>tmin(s.time)>t&&tmin(s.time)<1e9);if(i<0)i=d.stops.length;d.stops.splice(i,0,stop);return i}
+// 사진 한 장을 어디에 둘지 정하기. 돌려주는 값: 'near' | 'new' | 'open' | 'cam' | 'time' | 'loose'
+function placeMedia(m){
+ const di=dayFor(m.taken_at);
+ if(m.lat!=null&&m.lng!=null){
+  const pool=(di>=0?[days[di]]:[]).concat(days);let best=null,bd=Infinity;
+  for(const d of pool){for(const s of d.stops){const dist=meters(s,m);if(dist<bd){bd=dist;best=s}}if(best&&bd<=NEAR)break}
+  if(best&&bd<=NEAR){best.media.push(m);return'near'}
+  const tdi=di>=0?di:Math.min(activeDay(),days.length-1);const d=days[tdi];
+  insertByTime(d,{id:newId(),time:takenHM(m.taken_at),name:'새 장소',name_local:'',lat:m.lat,lng:m.lng,label_side:'',note:'',shots:[],media:[m]});return'new'}
+ const open=stopAt(cur);if(open){open.media.push(m);return'open'}
+ // 카메라 사진: 15분 안에 찍은 폰 사진 위치를 빌려 와요
+ if(m.taken_at){const t=Date.parse(m.taken_at);let ref=null,bt=15*60e3;
+  for(const x of days.flatMap(d=>d.stops.flatMap(s=>s.media)).concat(loose)){if(x.lat==null||!x.taken_at)continue;const dt=Math.abs(Date.parse(x.taken_at)-t);if(dt<=bt){bt=dt;ref=x}}
+  if(ref){const r=placeMedia({...m,lat:ref.lat,lng:ref.lng});const o=days.flatMap(d=>d.stops).find(s=>s.media.some(x=>x.id===m.id));if(o){const i=o.media.findIndex(x=>x.id===m.id);o.media[i]=m}return r==='new'?'new':'cam'}}
+ if(di>=0&&m.taken_at){const t=tmin(takenHM(m.taken_at));const cands=days[di].stops.filter(s=>tmin(s.time)<=t);if(cands.length){cands.sort((a,b)=>tmin(b.time)-tmin(a.time))[0].media.push(m);return'time'}}
+ loose.push(m);return'loose'}
+
+const photoBtn=$('e-photo'),photoIn=$('e-photofile');
+photoBtn.addEventListener('click',e=>{e.stopPropagation();photoIn.click()});
+photoIn.addEventListener('change',async()=>{const files=[...photoIn.files];photoIn.value='';if(!files.length)return;
+ if(!days.length)addDay();
+ const cnt={near:0,new:0,open:0,cam:0,time:0,loose:0,fail:0};let lastErr='';photoBtn.disabled=true;
+ // 찍은 시간 순서대로 올리면 새 핀이 자연스럽게 이어져요
+ const items=[];for(const f of files){items.push({f,meta:await readMeta(f)})}
+ items.sort((a,b)=>(a.meta.lat==null)-(b.meta.lat==null)||(a.meta.taken||'').localeCompare(b.meta.taken||'')); // 위치 있는 폰 사진 먼저
+ for(let i=0;i<items.length;i++){const {f,meta}=items[i];photoBtn.textContent=`올리는 중 ${i+1}/${items.length}`;
+  try{const blob=await shrink(f);
+   const h={'content-type':'image/jpeg'};if(meta.lat!=null){h['x-lat']=meta.lat;h['x-lng']=meta.lng}if(meta.taken)h['x-taken-at']=meta.taken;
+   const r=await fetch(`/api/admin/trips/${trip.id}/media`,{method:'POST',headers:h,body:blob,credentials:'same-origin'});
+   const j=await r.json().catch(()=>null);if(!r.ok)throw new Error(j?.error||`올리지 못했어요 (${r.status})`);
+   cnt[placeMedia(j.media)]++;rerender();renderLoose();if(cur)renderMedia(stopAt(cur));dirty();
+  }catch(e){cnt.fail++;lastErr=e.message}}
+ photoBtn.disabled=false;photoBtn.textContent='사진 올리기';
+ const parts=[cnt.near&&`기존 장소에 ${cnt.near}`,cnt.new&&`새 핀 ${cnt.new}`,cnt.open&&`연 장소에 ${cnt.open}`,cnt.cam&&`카메라 사진 시간 맞춤 ${cnt.cam}`,cnt.time&&`일정 시간으로 ${cnt.time}`,cnt.loose&&`위치 없음 ${cnt.loose}`,cnt.fail&&`실패 ${cnt.fail}`].filter(Boolean);
+ toast(`사진 ${items.length-cnt.fail}장 올림 · ${parts.join(' · ')}${cnt.fail?` (${lastErr})`:''}`,cnt.fail?6000:3500);
+ if(cnt.new&&!cur)map.setView(0)});
+renderLoose();
 
 renderTL();syncTools();setHint(false);map.setView(0,1);setSave('저장됨 ✓');
 </script>
