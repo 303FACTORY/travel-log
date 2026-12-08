@@ -44,7 +44,7 @@ function illustratedStyle(){
 }
 export function mapOptions(container,extra={}){
  return{container,style:{version:8,sources:{},layers:[{id:'bg',type:'background',paint:{'background-color':PAL.sea}}]},
-  center:[135,30],zoom:1.3,attributionControl:{compact:true,customAttribution:'<a href="https://openfreemap.org" target="_blank">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/" target="_blank">OpenMapTiles</a> © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>'},
+  center:[135,30],zoom:1.3,attributionControl:{compact:true},
   localIdeographFontFamily:"'Gaegu','Gowun Dodum','Apple SD Gothic Neo','Noto Sans KR',sans-serif",
   dragRotate:false,pitchWithRotate:false,renderWorldCopies:true,...extra};
 }
