@@ -76,3 +76,14 @@ CREATE TABLE IF NOT EXISTS media (
 );
 CREATE INDEX IF NOT EXISTS media_stop ON media(stop_id, idx);
 CREATE INDEX IF NOT EXISTS media_trip ON media(trip_id);
+
+-- 여행 전 준비 리스트: 관리자만 봄
+CREATE TABLE IF NOT EXISTS prep_items (
+  id TEXT PRIMARY KEY,
+  trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+  idx INTEGER NOT NULL,
+  category TEXT NOT NULL DEFAULT '',
+  text TEXT NOT NULL,
+  done INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS prep_trip ON prep_items(trip_id, idx);

@@ -21,6 +21,7 @@
   <span class="save" id="save" aria-live="polite"></span>
   <label class="pubtog"><input type="checkbox" id="t-pub"> 홈페이지에 공개</label>
   <a class="btn" id="t-view" target="_blank" hidden>홈페이지에서 보기 ↗</a>
+  <a class="btn" href="#prep" id="t-preplink">여행 준비</a>
   <button class="btn" id="t-setbtn" aria-expanded="false">여행 설정</button>
 </div>
 <div class="card tset" id="tset">
@@ -52,15 +53,43 @@
     <div class="pnav"><button id="sprev">← 이전 장소</button><button id="snext">다음 장소 →</button></div>
   </aside>
 </section>
+<section class="band prep" id="prep">
+  <div class="prephead"><h2 class="secttl">여행 준비</h2><span class="prepbar"><span class="prepfill" id="prepfill"></span></span><span class="prepcount" id="prepcount"></span></div>
+  <div id="preplist"></div>
+</section>
 <section class="band">
   <h2 class="secttl">날짜별 동선</h2>
   <div class="tl" id="tl"></div>
 </section>
 <div class="toast" id="toast"></div>
-<style>.pedit .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}</style>
+<style>.pedit .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.prep{padding-bottom:8px;scroll-margin-top:56px}
+.prephead{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:14px}.prephead .secttl{margin:0}
+.prepbar{flex:0 1 220px;height:10px;border-radius:99px;background:var(--line);overflow:hidden}.prepfill{display:block;height:100%;width:0;background:#2b8a3e;transition:width .3s}
+.prepcount{font-size:14px;color:var(--mute)}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:14px}
+.pcat{background:var(--paper);border-radius:14px;padding:14px 14px 10px;box-shadow:0 1px 6px rgba(0,0,0,.05)}
+.pcat h3{margin:0 0 6px;font:700 22px/1.1 Gaegu,cursive;display:flex;justify-content:space-between;align-items:baseline}
+.pcat h3 small{font:13px "Gowun Dodum";color:var(--mute)}
+.pcat ul{list-style:none;margin:0;padding:0}
+.pitem{display:flex;align-items:center;gap:8px;padding:4px 0;border-top:1px dashed var(--line)}
+.pitem:first-child{border-top:0}
+.pitem input[type=checkbox]{width:20px;height:20px;accent-color:#2b8a3e;flex:none}
+.pitem input[type=text]{flex:1;border:1px solid transparent;border-radius:8px;padding:6px 6px;font:15px "Gowun Dodum",sans-serif;color:var(--ink);background:none;min-width:0}
+.pitem input[type=text]:hover,.pitem input[type=text]:focus{border-color:var(--line);background:var(--paper);outline:none}
+.pitem.done input[type=text]{text-decoration:line-through;color:var(--mute)}
+.pitem .pdel{border:0;background:none;color:var(--mute);width:32px;height:32px;border-radius:8px;font-size:18px;flex:none;opacity:.5}
+.pitem .pdel:hover{opacity:1;color:#d9480f}
+.padd{display:flex;gap:6px;margin-top:6px}.padd input{flex:1;border:1px dashed var(--line);border-radius:8px;padding:7px 8px;font:15px "Gowun Dodum",sans-serif;background:none;color:var(--ink);min-width:0}
+.padd button{border:1px solid var(--line);background:var(--paper);border-radius:8px;padding:0 10px;min-height:36px;color:var(--ink)}
+.prepempty{background:var(--paper);border-radius:14px;padding:28px 18px;text-align:center}
+.prepempty p{margin:0 0 12px;color:var(--mute)}
+.prepempty .row{justify-content:center}
+</style>
 <script type="module">
 import {createTripMap,basemapList,COLORS,esc,tmin,sortDay} from '/assets/tripmap.js';
 import {api,toast} from '/assets/admin.js';
+import {PREP_CATEGORIES,PREP_TEMPLATE} from '/assets/prep-template.js';
 const $=id=>document.getElementById(id);
 const id=new URLSearchParams(location.search).get('id');
 let trip;
@@ -78,7 +107,7 @@ const saveEl=$('save');
 function setSave(t,bad){saveEl.textContent=t;saveEl.classList.toggle('bad',!!bad)}
 function dirty(){setSave('저장 대기…');clearTimeout(saveT);saveT=setTimeout(doSave,700)}
 async function doSave(){if(saving){again=true;return}saving=true;setSave('저장 중…');
- const body={updated_at:trip.updated_at,title:trip.title,subtitle:trip.subtitle,slug:trip.slug,map_key:trip.map_key,published:trip.published,
+ const body={prep:prep.map(({category,text,done})=>({category,text,done})),updated_at:trip.updated_at,title:trip.title,subtitle:trip.subtitle,slug:trip.slug,map_key:trip.map_key,published:trip.published,
   days:days.map(d=>({id:d.id,date:d.date,color:d.color,stops:d.stops.map(s=>({id:s.id,time:s.time,name:s.name,name_local:s.name_local,lat:s.lat,lng:s.lng,label_side:s.label_side,note:s.note,shots:s.shots}))}))};
  try{const r=await api('/api/admin/trips/'+trip.id,{method:'PUT',body});trip.updated_at=r.trip.updated_at;trip.slug=r.trip.slug;syncTop();setSave('저장됨 ✓')}
  catch(e){setSave(e.message,true);if(e.status===400){$('t-slug').value=trip.slug}}
@@ -169,6 +198,27 @@ $('e-file').addEventListener('change',async e=>{const f=e.target.files[0];e.targ
   const nd=src.map((d,i)=>({id:newId(),date:d.date||'',color:d.color||d.c||COLORS[i%COLORS.length],stops:(d.stops||[]).map(s=>({id:newId(),time:s.time??s.t??'',name:s.name||'새 장소',name_local:s.name_local??s.jp??'',lat:+(s.lat??s.ll?.[0]),lng:+(s.lng??s.ll?.[1]),label_side:s.label_side??s.side??'',note:s.note||'',shots:(s.shots||[]).map(x=>({id:newId(),text:typeof x==='string'?x:(x.text??x.t??''),done:!!x.done})),media:[]})).filter(s=>Number.isFinite(s.lat)&&Number.isFinite(s.lng))}));
   days.splice(0,days.length,...nd);closePanel();dirty();rerender();map.setView(0);toast(`불러왔어요 · ${days.length}일, 장소 ${days.reduce((n,d)=>n+d.stops.length,0)}곳 (사진 연결은 다시 해야 해요)`,3000)}
  catch{toast('이 파일은 읽을 수 없어요. 내보내기로 만든 JSON인지 확인해 주세요',3000)}});
+
+// ---- 여행 준비 리스트
+const prep=trip.prep||[];
+const plist=$('preplist');
+const cats=()=>{const set=[...PREP_CATEGORIES];prep.forEach(p=>{if(p.category&&!set.includes(p.category))set.splice(set.length-1,0,p.category)});return set};
+function prepCount(){const d=prep.filter(p=>p.done).length,n=prep.length;$('prepcount').textContent=n?`${d} / ${n} 준비됨`:'';$('prepfill').style.width=n?`${d/n*100}%`:'0';$('t-preplink').textContent=n?`여행 준비 ${d}/${n}`:'여행 준비'}
+function renderPrep(){prepCount();
+ if(!prep.length){plist.innerHTML=`<div class="prepempty"><p>여행 전에 챙길 것들을 분류별로 적어 두고 하나씩 체크해요.</p><div class="row"><button class="btn pri" id="p-tpl" type="button">기본 리스트로 시작</button><button class="btn" id="p-blank" type="button">빈 리스트로 시작</button></div></div>`;return}
+ plist.innerHTML=`<div class="pgrid">${cats().map(c=>{const items=prep.map((p,i)=>[p,i]).filter(([p])=>(p.category||'기타')===c);const d=items.filter(([p])=>p.done).length;
+  return`<div class="pcat" data-cat="${esc(c)}"><h3>${esc(c)} <small>${items.length?`${d}/${items.length}`:''}</small></h3><ul>${items.map(([p,i])=>`<li class="pitem${p.done?' done':''}"><input type="checkbox" data-i="${i}"${p.done?' checked':''} aria-label="${esc(p.text)} 준비됨"><input type="text" data-i="${i}" value="${esc(p.text)}" maxlength="300" aria-label="준비 항목"><button type="button" class="pdel" data-i="${i}" aria-label="삭제">×</button></li>`).join('')}</ul><form class="padd" data-cat="${esc(c)}"><input placeholder="＋ 항목 추가" maxlength="300" aria-label="${esc(c)}에 항목 추가"><button type="submit">추가</button></form></div>`}).join('')}</div>`}
+plist.addEventListener('click',e=>{
+ if(e.target.id==='p-tpl'){PREP_CATEGORIES.forEach(c=>(PREP_TEMPLATE[c]||[]).forEach(t=>prep.push({category:c,text:t,done:false})));dirty();renderPrep();toast('기본 리스트를 넣었어요. 필요 없는 건 × 로 지우세요');return}
+ if(e.target.id==='p-blank'){prep.push({category:'예약·서류',text:'여권 확인',done:false});dirty();renderPrep();return}
+ const del=e.target.closest('.pdel');if(del){prep.splice(+del.dataset.i,1);dirty();renderPrep()}});
+plist.addEventListener('change',e=>{if(e.target.type!=='checkbox')return;const p=prep[+e.target.dataset.i];p.done=e.target.checked;e.target.closest('.pitem').classList.toggle('done',p.done);dirty();prepCount();const h=e.target.closest('.pcat').querySelector('h3 small');const c=e.target.closest('.pcat').dataset.cat;const it=prep.filter(x=>(x.category||'기타')===c);h.textContent=`${it.filter(x=>x.done).length}/${it.length}`});
+plist.addEventListener('input',e=>{if(e.target.type!=='text'||e.target.dataset.i===undefined)return;const v=e.target.value.trim();if(v){prep[+e.target.dataset.i].text=v;dirty()}});
+plist.addEventListener('focusout',e=>{if(e.target.type==='text'&&e.target.dataset.i!==undefined&&!e.target.value.trim()){prep.splice(+e.target.dataset.i,1);dirty();renderPrep()}});
+plist.addEventListener('submit',e=>{e.preventDefault();const f=e.target,inp=f.querySelector('input'),t=inp.value.trim();if(!t)return;
+ const c=f.dataset.cat;let at=-1;prep.forEach((p,i)=>{if((p.category||'기타')===c)at=i});prep.splice(at+1,0,{category:c,text:t,done:false});dirty();renderPrep();
+ const nf=plist.querySelector(`.padd[data-cat="${CSS.escape(c)}"] input`);nf&&nf.focus()});
+renderPrep();
 
 // ---- 타임라인
 function renderTL(){$('tl').innerHTML=days.map((d,di)=>`<div><h3><i style="background:${esc(d.color)}"></i>Day ${di+1} <small>${esc(d.date)}</small></h3>${d.stops.length?`<ol>${d.stops.map((s,si)=>{const sd=s.shots.filter(x=>x.done).length;const info=[s.media.length?`사진·영상 ${s.media.length}`:'',s.shots.length?`촬영 ${sd}/${s.shots.length}`:''].filter(Boolean).join(' · ')||esc(s.note.slice(0,24))||'메모 없음';return`<li><button data-d="${di}" data-s="${si}"><time>${esc(s.time||'--:--')}</time><div><b>${esc(s.name)}</b><span>${info}</span></div></button></li>`}).join('')}</ol>`:'<p class="empty">아직 장소가 없어요. 위에서 "＋ 장소 찍기"로 넣어 주세요.</p>'}</div>`).join('')}

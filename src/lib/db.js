@@ -7,6 +7,17 @@ const COLOR_RE=/^#[0-9a-fA-F]{6}$/;
 const str=(v,max=2000)=>String(v??'').slice(0,max);
 const num=v=>{const n=Number(v);return Number.isFinite(n)?n:null};
 
+// 새로 추가된 표는 처음 요청 때 자동으로 만들어요 (DB에 따로 명령을 안 돌려도 되게)
+let migrated=false;
+export async function migrate(db){
+ if(migrated)return;
+ await db.batch([
+  db.prepare(`CREATE TABLE IF NOT EXISTS prep_items (id TEXT PRIMARY KEY, trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE, idx INTEGER NOT NULL, category TEXT NOT NULL DEFAULT '', text TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0)`),
+  db.prepare('CREATE INDEX IF NOT EXISTS prep_trip ON prep_items(trip_id, idx)')
+ ]);
+ migrated=true;
+}
+
 const tripCols='id,user_id,slug,title,subtitle,map_key,published,created_at,updated_at';
 const pubTrip=t=>({id:t.id,slug:t.slug,title:t.title,subtitle:t.subtitle,map_key:t.map_key,published:!!t.published,created_at:t.created_at,updated_at:t.updated_at});
 
@@ -35,13 +46,14 @@ export async function loadTrip(db,trip,{withShots=false,mediaUrl=m=>m.url}={}){
   db.prepare('SELECT id,stop_id,idx,kind,r2_key,url,scene,caption,duration,taken_at,lat,lng FROM media WHERE trip_id=?1 ORDER BY idx,created_at').bind(trip.id),
   withShots?db.prepare('SELECT sh.id,sh.stop_id,sh.idx,sh.text,sh.done FROM shots sh JOIN stops s ON s.id=sh.stop_id WHERE s.trip_id=?1 ORDER BY sh.idx').bind(trip.id):db.prepare('SELECT 1 WHERE 0')
  ]);
+ const prep=withShots?(await db.prepare('SELECT id,category,text,done FROM prep_items WHERE trip_id=?1 ORDER BY idx').bind(trip.id).all()).results.map(r=>({id:r.id,category:r.category,text:r.text,done:!!r.done})):null;
  const byStop=new Map();
  const stopMap=new Map(stops.results.map(s=>[s.id,{id:s.id,time:s.time,name:s.name,name_local:s.name_local,lat:s.lat,lng:s.lng,label_side:s.label_side,note:s.note,media:[],...(withShots?{shots:[]}:{})}]));
  const unassigned=[];
  for(const m of media.results){const o={id:m.id,kind:m.kind,url:mediaUrl(m),scene:m.scene,caption:m.caption,duration:m.duration,taken_at:m.taken_at,lat:m.lat,lng:m.lng};const s=m.stop_id&&stopMap.get(m.stop_id);s?s.media.push(o):unassigned.push(o)}
  if(withShots)for(const sh of shots.results){const s=stopMap.get(sh.stop_id);s&&s.shots.push({id:sh.id,text:sh.text,done:!!sh.done})}
  for(const s of stops.results){if(!byStop.has(s.day_id))byStop.set(s.day_id,[]);byStop.get(s.day_id).push(stopMap.get(s.id))}
- return{...pubTrip(trip),days:days.results.map(d=>({id:d.id,date:d.date,color:d.color,stops:byStop.get(d.id)||[]})),...(withShots?{unassigned_media:unassigned}:{})};
+ return{...pubTrip(trip),days:days.results.map(d=>({id:d.id,date:d.date,color:d.color,stops:byStop.get(d.id)||[]})),...(withShots?{unassigned_media:unassigned,prep}:{})};
 }
 
 // 관리자 저장: 날짜·장소·촬영 계획을 통째로 받아서 맞춰 넣기 (사진은 따로 관리, 장소 연결만 유지)
@@ -73,6 +85,11 @@ export async function saveTrip(db,trip,body){
    (Array.isArray(s.shots)?s.shots.slice(0,100):[]).forEach((sh,hi)=>{const t=str(sh.text,300).trim();if(t)stmts.push(db.prepare('INSERT INTO shots(id,stop_id,idx,text,done) VALUES(?1,?2,?3,?4,?5)').bind(uid(),stopId,hi,t,sh.done?1:0))});
   });
  });
+ // 준비 리스트: 보냈을 때만 통째로 바꾸기
+ if(Array.isArray(body.prep)){
+  stmts.push(db.prepare('DELETE FROM prep_items WHERE trip_id=?1').bind(trip.id));
+  body.prep.slice(0,500).forEach((it,i)=>{const t=str(it.text,300).trim();if(t)stmts.push(db.prepare('INSERT INTO prep_items(id,trip_id,idx,category,text,done) VALUES(?1,?2,?3,?4,?5,?6)').bind(uid(),trip.id,i,str(it.category,40).trim(),t,it.done?1:0))});
+ }
  // 목록에서 빠진 장소·날짜 지우기 (장소 먼저: 다른 날로 옮긴 장소가 같이 지워지지 않게)
  stmts.push(db.prepare(`DELETE FROM stops WHERE trip_id=?1 AND id NOT IN (SELECT value FROM json_each(?2))`).bind(trip.id,JSON.stringify(stopIds)));
  stmts.push(db.prepare(`DELETE FROM days WHERE trip_id=?1 AND id NOT IN (SELECT value FROM json_each(?2))`).bind(trip.id,JSON.stringify(dayIds)));

@@ -1,6 +1,6 @@
 // Travel Log 서버 (Cloudflare Workers). 화면 파일은 public/ 에서 정적 자산으로 나가고,
 // /api/* 와 /media/* 만 이 코드가 처리해요.
-import {json,bad,listTrips,findTrip,loadTrip,saveTrip,createTrip} from './lib/db.js';
+import {json,bad,listTrips,findTrip,loadTrip,saveTrip,createTrip,migrate} from './lib/db.js';
 import {adminCheck,allowed,ensureUser} from './lib/auth.js';
 import {mediaUrl} from './lib/media.js';
 import {SAMPLE_TRIP} from './lib/sample.js';
@@ -76,6 +76,7 @@ export default{
     const {email,reason}=await adminCheck(req,env);
     if(!email)return bad('관리자 로그인이 필요해요: '+reason,401);
     if(!allowed(email,env))return bad(`관리자 권한이 없어요 (${email}). ADMIN_EMAILS에 이 이메일을 넣어 주세요`,403);
+    await migrate(env.DB);
     const user=await ensureUser(env.DB,email);
     if(p==='/api/admin/me')return json({user});
     if(p==='/api/admin/trips')return adminTrips(req,env,user);
